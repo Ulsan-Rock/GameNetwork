@@ -68,6 +68,8 @@ namespace AnimalFighterServer
         public int  MaxHp   { get; set; }
         public int  FacingDx { get; set; } = 1;    // 바라보는 방향 (마지막으로 걸은 방향)
         public int  FacingDy { get; set; }
+        public int  SkillDx  { get; set; }         // SKILL 패킷이 알려준 방향 (0,0 이면 FacingDx/Dy)
+        public int  SkillDy  { get; set; }
 
         public long NextFireTick  { get; set; }
         public long NextSkillTick { get; set; }

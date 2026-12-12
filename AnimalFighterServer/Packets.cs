@@ -46,7 +46,7 @@ namespace AnimalFighterServer
     ///     HELLO|id|토큰          UDP 주소 등록 (WELCOME 에서 받은 토큰을 같이 보냄)
     ///     MOVE |id|seq|dx|dy     이쪽으로 갈래
     ///     FIRE |id|seq|dx|dy     이쪽으로 쏠래
-    ///     SKILL|id|seq|0|0       스킬 쓸래
+    ///     SKILL|id|seq|dx|dy     스킬 쓸래 (보는 방향 · 0|0 이면 마지막으로 걸은 쪽)
     ///
     ///   서버 → 클라 (초당 30번)
     ///     STATE|AckSeq|id,닉,x,y,hp,maxHp,캐릭터,상태,방향x,방향y|...

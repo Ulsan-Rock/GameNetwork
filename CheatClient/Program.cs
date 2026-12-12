@@ -43,7 +43,9 @@ namespace CheatClient
         public static async Task Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
-            if (args.Length > 0) Bot.ServerIp = args[0];
+            // 인자 : [서버 주소] [--all] — "--" 로 시작하지 않는 첫 인자를 주소로 (CheatClient --all 만 써도 되게)
+            string? ip = args.FirstOrDefault(a => !a.StartsWith("--"));
+            if (!string.IsNullOrWhiteSpace(ip)) Bot.ServerIp = ip;
 
             Console.ForegroundColor = ConsoleColor.Cyan;
             Console.WriteLine("╔═══════════════════════════════════════╗");
@@ -230,7 +232,7 @@ namespace CheatClient
 
             int shots = _attacker.BulletsFiredByMe - before;
             Console.WriteLine($"      100번 보냄 → 총알 {shots}발 생김");
-            if (shots <= 4) Ok("차단 : 발사 쿨타임(0.3~0.5초)은 서버가 셉니다. 1초에 2~3발이 한계입니다. (서버 창 [차단] 연사)");
+            if (shots <= 4) Ok("차단 : 발사 쿨타임(0.3~0.6초)은 서버가 셉니다. 가장 빠른 여우(0.3초)도 1초에 4발이 한계입니다. (서버 창 [차단] 연사)");
             else Bad("뚫림 : 보낸 만큼 총알이 나갔습니다.");
         }
 

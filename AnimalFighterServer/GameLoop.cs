@@ -371,6 +371,7 @@ namespace AnimalFighterServer
                 s.NextSkillTick    = _tick + GameRules.Sec(2);    // 시작하자마자 스킬은 2초 뒤부터
                 s.PendingFire      = false;
                 s.PendingSkill     = false;
+                s.SkillDx = s.SkillDy = 0;
                 s.SpeedUntil       = 0;
                 s.PowerUntil       = 0;
                 s.InvincibleUntil  = 0;
@@ -675,6 +676,8 @@ namespace AnimalFighterServer
                     case InputKind.Skill:
                         if (_phase != Phase.Playing || !s.InMatch || !s.Alive) break;
                         s.PendingSkill = true;
+                        s.SkillDx = cmd.Dx;      // 스킬 방향 (토끼 깡총 · 여우 부채꼴) — 위 4번 검사로 -1~1 만 들어옴
+                        s.SkillDy = cmd.Dy;
                         break;
                 }
             }

@@ -123,7 +123,7 @@ namespace AnimalFighterServer
         /// <summary>
         /// MOVE|플레이어ID|시퀀스|DX|DY
         /// FIRE|플레이어ID|시퀀스|DX|DY       [애니멀 파이터]
-        /// SKILL|플레이어ID|시퀀스|0|0        [애니멀 파이터]
+        /// SKILL|플레이어ID|시퀀스|DX|DY      [애니멀 파이터] 스킬 방향 (0|0 이면 마지막으로 걸은 쪽)
         /// HELLO|플레이어ID|토큰              [애니멀 파이터]
         /// </summary>
         private void Enqueue(string msg, EndPoint from)

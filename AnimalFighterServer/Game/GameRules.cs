@@ -128,28 +128,47 @@ namespace AnimalFighterServer
 
         // ── 캐릭터 ──
         //   ★ 같은 값이 sql/schema.sql 의 characters 기본 데이터에도 있습니다
+        //     (서버는 DB 값을 먼저 읽고, DB 가 없을 때만 아래 값을 씁니다)
+        //
+        //   밸런스 (README "캐릭터 밸런스" 참고) — 두 가지 싸움을 같이 봅니다
+        //     ① 줄이 잠깐씩만 맞는 싸움 (멀리서 · 움직이며) → "몇 방에 죽나" (명중 수) 가 승패를 가름
+        //     ② 붙어서 계속 쏘는 싸움                     → "몇 초에 죽나" (초당 피해) 가 승패를 가름
+        //     ①에서 유리한 캐릭터는 ②에서 불리하게, 또는 둘 다 비슷하게 맞춥니다.
+        //     곰    체력 최고 · 한 방은 약함 (①강 ②약) + 붙으면 포효
+        //     여우  초당 피해 최고 · 체력 낮음 (①약 ②강)
+        //     토끼  가장 빠르고 깡총 → 종이 위에서는 조금 불리하게
+        //     거북  피해 20% 감소 + 껍질 → 초당 피해는 낮게
         public static readonly CharacterStat[] DefaultCharacters =
         {
-            new CharacterStat { Index = 0, Code = "RABBIT", Name = "토끼", MaxHp =  80, StepTicks = 3,
-                                FireTicks = Sec(0.5), Damage = 20, ReducePct =  0, SkillTicks = Sec(6), SkillName = "깡총" },
-            new CharacterStat { Index = 1, Code = "BEAR",   Name = "곰",   MaxHp = 150, StepTicks = 5,
-                                FireTicks = Sec(0.5), Damage = 20, ReducePct =  0, SkillTicks = Sec(8), SkillName = "포효" },
-            new CharacterStat { Index = 2, Code = "FOX",    Name = "여우", MaxHp = 100, StepTicks = 4,
-                                FireTicks = Sec(0.3), Damage = 15, ReducePct =  0, SkillTicks = Sec(6), SkillName = "부채꼴" },
+            new CharacterStat { Index = 0, Code = "RABBIT", Name = "토끼", MaxHp =  90, StepTicks = 3,
+                                FireTicks = Sec(0.4), Damage = 16, ReducePct =  0, SkillTicks = Sec(5), SkillName = "깡총" },
+            new CharacterStat { Index = 1, Code = "BEAR",   Name = "곰",   MaxHp = 135, StepTicks = 5,
+                                FireTicks = Sec(0.6), Damage = 14, ReducePct =  0, SkillTicks = Sec(7), SkillName = "포효" },
+            new CharacterStat { Index = 2, Code = "FOX",    Name = "여우", MaxHp =  90, StepTicks = 4,
+                                FireTicks = Sec(0.3), Damage = 13, ReducePct =  0, SkillTicks = Sec(6), SkillName = "부채꼴" },
             new CharacterStat { Index = 3, Code = "TURTLE", Name = "거북", MaxHp = 100, StepTicks = 4,
-                                FireTicks = Sec(0.5), Damage = 20, ReducePct = 30, SkillTicks = Sec(8), SkillName = "껍질" },
+                                FireTicks = Sec(0.5), Damage = 14, ReducePct = 20, SkillTicks = Sec(8), SkillName = "껍질" },
         };
 
-        /// <summary>지금 쓰는 캐릭터 표 (서버 시작 때 MySQL 에서 읽으면 바뀜)</summary>
+        /// <summary>실제로 쓰는 캐릭터 표 — 시작할 때 DB(characters)에서 읽어 바꿔 끼웁니다</summary>
         public static CharacterStat[] Characters = DefaultCharacters;
 
         public static CharacterStat Character(int index)
             => Characters[Math.Clamp(index, 0, Characters.Length - 1)];
 
-        //   스킬 수치
-        public const int BLINK_CELLS = 3;                  // 토끼 : 앞으로 3칸
-        public const int ROAR_DAMAGE = 25;                 // 곰   : 주변 8칸
+        // ── 스킬 ──
+        public const int BLINK_CELLS = 3;                  // 토끼 : 바라보는 쪽으로 3칸
+        public const int ROAR_DAMAGE = 25;                 // 곰   : 2칸 안 (5x5) 의 적 모두
+        public const int ROAR_RANGE  = 2;
         public static readonly int SHELL_TICKS = Sec(2);   // 거북 : 2초 무적 + 이동·발사 불가
+
+        /// <summary>
+        /// 받는 피해 (거북 피해 감소) — 반올림
+        ///   16 x 80% = 12.8 → 버리면 12, 반올림하면 13
+        ///   버림만 쓰면 거북이 표에 적힌 것보다 늘 더 단단해집니다.
+        /// </summary>
+        public static int ReduceDamage(int damage, int reducePct)
+            => Math.Max(1, (damage * (100 - reducePct) + 50) / 100);
 
         // ── 방향 8개 (오른쪽부터 반시계) ──
         public static readonly (int dx, int dy)[] Dirs =

@@ -25,6 +25,7 @@ namespace BotClient
     ///    BotClient 1 --nick 봇     닉네임 앞부분 지정 (봇1, 봇2 …)
     ///    BotClient 2 --rounds 3    3판 하고 종료
     ///    BotClient 2 --passive     쏘지 않고 돌아다니기만 (맵 기믹 · 아이템 구경용)
+    ///    BotClient 2 --chars 0,1   봇 캐릭터 지정 (0 토끼 · 1 곰 · 2 여우 · 3 거북) — 밸런스 시험용
     ///
     ///  봇이 하는 일 : 가장 가까운 적에게 다가가고, 같은 줄(가로·세로·대각)에 서면 쏩니다.
     ///  봇도 "의도" 만 보냅니다 — 맞았는지는 서버가 정합니다.
@@ -38,6 +39,7 @@ namespace BotClient
 
         public static int RoundsToPlay = 0;      // 0 = 계속
         public static bool Passive;              // --passive : 쏘지 않고 돌아다니기만 (맵 기믹 · 아이템 시험용)
+        public static int[]? Chars;              // --chars 0,1 : 봇마다 캐릭터 지정 (밸런스 시험용)
         public static int RoundsSeen;
         private static readonly object _printLock = new object();
 
@@ -53,6 +55,8 @@ namespace BotClient
                 else if (args[i] == "--rounds" && i + 1 < args.Length && int.TryParse(args[i + 1], out int r)) { RoundsToPlay = r; i++; }
                 else if (args[i] == "--ip" && i + 1 < args.Length) ServerIp = args[++i];
                 else if (args[i] == "--passive") Passive = true;
+                else if (args[i] == "--chars" && i + 1 < args.Length)
+                    Chars = Array.ConvertAll(args[++i].Split(','), x => Math.Clamp(int.Parse(x), 0, 3));
                 else if (int.TryParse(args[i], out int n) && n >= 1 && n <= 4) count = n;
             }
 
@@ -62,7 +66,8 @@ namespace BotClient
             var bots = new List<Bot>();
             for (int i = 0; i < count; i++)
             {
-                var bot = new Bot($"{prefix}{rng.Next(10, 99)}{i + 1}", rng.Next(0, 4), i);
+                int ch = Chars != null && i < Chars.Length ? Chars[i] : rng.Next(0, 4);
+                var bot = new Bot($"{prefix}{rng.Next(10, 99)}{i + 1}", ch, i);
                 if (await bot.ConnectAsync()) bots.Add(bot);
                 await Task.Delay(200);
             }
@@ -90,8 +95,10 @@ namespace BotClient
     public class Bot
     {
         private static readonly string[] CharNames = { "토끼", "곰", "여우", "거북" };
-        private static readonly int[] StepTicks = { 3, 5, 4, 4 };     // GameRules 와 같은 값
-        private static readonly int[] FireMs    = { 500, 500, 300, 500 };
+        // GameRules.DefaultCharacters 와 같은 값 (봇이 쿨타임보다 빨리 보내면 서버가 버리니까 맞춰 둠)
+        private static readonly int[] StepTicks = { 3, 5, 4, 4 };
+        private static readonly int[] FireMs    = { 400, 600, 300, 500 };
+        private static readonly int[] SkillMs   = { 5000, 7000, 6000, 8000 };
 
         private readonly string _nickname;
         private readonly int _character;
@@ -111,7 +118,7 @@ namespace BotClient
 
         // 서버가 알려준 상태 (STATE)
         private readonly object _stateLock = new object();
-        private Dictionary<int, (int x, int y, int hp, bool alive, bool inMatch)> _players = new();
+        private Dictionary<int, (int x, int y, int hp, int maxHp, int ch, bool alive, bool inMatch)> _players = new();
         private readonly HashSet<(int, int)> _holes = new();
 
         public Bot(string nickname, int character, int index)
@@ -332,14 +339,14 @@ namespace BotClient
                     string msg = Encoding.UTF8.GetString(buf, 0, r.ReceivedBytes);
                     if (!msg.StartsWith("STATE|")) continue;
 
-                    var map = new Dictionary<int, (int, int, int, bool, bool)>();
+                    var map = new Dictionary<int, (int, int, int, int, int, bool, bool)>();
                     string[] parts = msg.Split('|');
                     for (int i = 2; i < parts.Length; i++)
                     {
                         string[] f = parts[i].Split(',');
                         if (f.Length < 8) continue;
                         int flags = int.Parse(f[7]);
-                        map[int.Parse(f[0])] = (int.Parse(f[2]), int.Parse(f[3]), int.Parse(f[4]), (flags & 1) != 0, (flags & 32) != 0);
+                        map[int.Parse(f[0])] = (int.Parse(f[2]), int.Parse(f[3]), int.Parse(f[4]), int.Parse(f[5]), int.Parse(f[6]), (flags & 1) != 0, (flags & 32) != 0);
                     }
                     lock (_stateLock) _players = map;
                 }
@@ -359,7 +366,7 @@ namespace BotClient
                 await Task.Delay(40);
                 if (_playerId == 0 || !_playing) continue;
 
-                Dictionary<int, (int x, int y, int hp, bool alive, bool inMatch)> players;
+                Dictionary<int, (int x, int y, int hp, int maxHp, int ch, bool alive, bool inMatch)> players;
                 HashSet<(int, int)> holes;
                 lock (_stateLock) { players = _players; holes = new HashSet<(int, int)>(_holes); }
 
@@ -382,22 +389,70 @@ namespace BotClient
                     await SendUdpAsync($"FIRE|{_playerId}|{++_seq}|{dx}|{dy}");
                 }
 
-                // 가끔 스킬
-                if (!Program.Passive && now - lastSkill > 9000 && dist <= 3 && _rng.Next(100) < 30)
+                // 스킬 — 캐릭터마다 쓸 만한 때에만 (쿨타임이 돌면 가끔)
+                //   토끼 : 너무 붙으면 반대쪽으로 깡총 · 곰 : 2칸 안이면 포효
+                //   여우 : 같은 줄이면 부채꼴    · 거북 : 체력이 반 아래이고 적이 가까우면 껍질
+                if (!Program.Passive && now - lastSkill > SkillMs[_character] + 100 && _rng.Next(100) < 25)
                 {
-                    lastSkill = now;
-                    await SendUdpAsync($"SKILL|{_playerId}|{++_seq}|0|0");
+                    bool use = _character switch
+                    {
+                        0 => dist <= 2,
+                        1 => dist <= 2,
+                        2 => aligned && dist <= 8,
+                        _ => dist <= 5 && me.hp * 2 < me.maxHp,
+                    };
+                    if (use)
+                    {
+                        lastSkill = now;
+                        int sdx = _character == 0 ? -dx : dx, sdy = _character == 0 ? -dy : dy;
+                        if (sdx == 0 && sdy == 0) sdx = 1;
+                        await SendUdpAsync($"SKILL|{_playerId}|{++_seq}|{sdx}|{sdy}");
+                    }
                 }
 
-                // 움직이기 — 너무 가까우면 옆으로, 아니면 다가가기 (가끔 무작위)
+                // 움직이기 — 캐릭터마다 좋아하는 거리를 지킴 (사람이 하는 것처럼)
+                //   곰 : 붙으려 함 (포효) · 토끼 · 여우 : 상대가 더 느리면 거리를 벌리며 쏨 · 거북 : 중간
+                //   거리 안이면 같은 줄(가로 · 세로 · 대각선)에 서려고 옆으로 움직임
                 bool diag = dx != 0 && dy != 0;
                 int stepMs = (diag ? (StepTicks[_character] * 3 + 1) / 2 : StepTicks[_character]) * 33 + 10;
                 if (now - lastMove >= stepMs)
                 {
-                    int mx = dx, my = dy;
-                    if (dist <= 2 || Program.Passive || _rng.Next(100) < 25) { mx = _rng.Next(-1, 2); my = _rng.Next(-1, 2); }
-                    if (mx == 0 && my == 0) mx = 1;
-                    if (holes.Contains((me.x + mx, me.y + my))) { mx = -mx; my = -my; }
+                    bool faster = StepTicks[_character] < StepTicks[Math.Clamp(target.ch, 0, 3)];
+                    (int minD, int maxD) = _character switch
+                    {
+                        1 => (0, 2),
+                        0 => faster ? (4, 7) : (2, 6),
+                        2 => faster ? (3, 7) : (2, 6),
+                        _ => (2, 5),
+                    };
+
+                    int ex = target.x - me.x, ey = target.y - me.y;
+                    int mx, my;
+                    if (Program.Passive || _rng.Next(100) < 15) { mx = _rng.Next(-1, 2); my = _rng.Next(-1, 2); }
+                    else if (dist < minD)  { mx = -dx; my = -dy; }                       // 물러나기
+                    else if (dist > maxD)  { mx = dx;  my = dy;  }                       // 다가가기
+                    else if (!aligned)                                                    // 줄 맞추기
+                    {
+                        if (Math.Abs(ex) < Math.Abs(ey)) { mx = Math.Sign(ex); my = 0; }
+                        else                             { mx = 0; my = Math.Sign(ey); }
+                    }
+                    else { mx = 0; my = 0; }                                              // 줄 위면 서서 쏘기
+
+                    // 맵 끝 · 구멍이면 옆으로 비켜서 (가장자리는 자기장이 먼저 덮치니 가운데 쪽으로)
+                    if (mx != 0 || my != 0)
+                    {
+                        int nx = me.x + mx, ny = me.y + my;
+                        bool blocked = nx < 0 || nx >= 20 || ny < 0 || ny >= 12 || holes.Contains((nx, ny));
+                        bool edge = nx <= 0 || nx >= 19 || ny <= 0 || ny >= 11;
+                        if (blocked || edge)
+                        {
+                            mx = me.x < 10 ? 1 : -1;
+                            my = me.y < 6 ? 1 : -1;
+                            if (_rng.Next(2) == 0) mx = 0; else my = 0;
+                            if (holes.Contains((me.x + mx, me.y + my))) { mx = -mx; my = -my; }
+                        }
+                    }
+                    if (mx == 0 && my == 0) { lastMove = now; continue; }
 
                     lastMove = now;
                     await SendUdpAsync($"MOVE|{_playerId}|{++_seq}|{mx}|{my}");

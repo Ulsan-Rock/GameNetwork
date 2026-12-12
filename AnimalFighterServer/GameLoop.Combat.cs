@@ -55,6 +55,10 @@ namespace AnimalFighterServer
                         if (dx == 0 && dy == 0) { dx = s.FacingDx; dy = s.FacingDy; }
                         if (dx == 0 && dy == 0) dx = 1;
 
+                        // 쏜 쪽을 바라보게 (다른 사람 화면에서도 그쪽을 보고 쏘는 모습)
+                        s.FacingDx = dx;
+                        s.FacingDy = dy;
+
                         SpawnBullet(s, dx, dy, Damage(s, c));
                     }
                     // 쿨타임이 조금 남았으면 다음 틱에 쏘도록 그대로 둡니다 (FIRE_GRACE_TICKS)
@@ -72,6 +76,13 @@ namespace AnimalFighterServer
 
             int sx = owner != null ? owner.X : fromX;
             int sy = owner != null ? owner.Y : fromY;
+
+            // 같은 칸에 겹쳐 선 적 — 총알이 앞 칸에서 시작하므로 그냥 두면 절대 안 맞습니다 (바로 명중)
+            if (owner != null)
+            {
+                ClientSession? overlap = _participants.FirstOrDefault(p => p != owner && p.Alive && p.X == sx && p.Y == sy);
+                if (overlap != null) { Hit(overlap, owner, damage, cause); return; }
+            }
 
             // 쏜 사람 바로 앞 칸에서 시작
             int x = sx + dx, y = sy + dy;
@@ -95,8 +106,14 @@ namespace AnimalFighterServer
         // ═══════════════════════════════════════
         private void UseSkill(ClientSession s, CharacterStat c)
         {
-            int fdx = s.FacingDx, fdy = s.FacingDy;
+            // 방향 : SKILL 패킷에 실려 온 방향 (클라이언트가 지금 보고 있는 쪽) → 없으면 마지막으로 걸은 쪽
+            //   걸음은 쿨타임 때문에 한두 틱 늦게 반영되므로,
+            //   "왼쪽 누르고 바로 Shift" 를 해도 서버 기준으로는 아직 오른쪽을 보고 있을 수 있습니다.
+            int fdx = s.SkillDx, fdy = s.SkillDy;
+            if (fdx == 0 && fdy == 0) { fdx = s.FacingDx; fdy = s.FacingDy; }
             if (fdx == 0 && fdy == 0) fdx = 1;
+            s.FacingDx = fdx;
+            s.FacingDy = fdy;
 
             switch (c.Index)
             {
@@ -114,12 +131,12 @@ namespace AnimalFighterServer
                     break;
                 }
 
-                case 1: // 곰 — 포효 : 주변 8칸의 적에게 피해
+                case 1: // 곰 — 포효 : 2칸 안(5x5)의 적 모두에게 피해
                 {
                     foreach (var e in _participants)
                     {
                         if (e == s || !e.Alive) continue;
-                        if (Math.Abs(e.X - s.X) <= 1 && Math.Abs(e.Y - s.Y) <= 1)
+                        if (Math.Abs(e.X - s.X) <= GameRules.ROAR_RANGE && Math.Abs(e.Y - s.Y) <= GameRules.ROAR_RANGE)
                             Hit(e, s, GameRules.ROAR_DAMAGE * (_tick < s.PowerUntil ? 2 : 1), "roar");
                     }
                     break;
@@ -199,7 +216,7 @@ namespace AnimalFighterServer
         // ═══════════════════════════════════════
         // 3-4. 피격
         //
-        //   막는 순서 : 껍질(무적) → 방패(1회) → 피해 감소(거북 30%)
+        //   막는 순서 : 껍질(무적) → 방패(1회) → 피해 감소(거북 20%, 반올림)
         // ═══════════════════════════════════════
         private void Hit(ClientSession victim, ClientSession? attacker, int baseDamage, string cause)
         {
@@ -220,7 +237,7 @@ namespace AnimalFighterServer
             else
             {
                 CharacterStat vc = GameRules.Character(victim.Character);
-                dmg = Math.Max(1, baseDamage * (100 - vc.ReducePct) / 100);
+                dmg = GameRules.ReduceDamage(baseDamage, vc.ReducePct);
                 victim.Hp -= dmg;
                 if (attacker != null && attacker != victim) attacker.DamageDealt += dmg;
             }
