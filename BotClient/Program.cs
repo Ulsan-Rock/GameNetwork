@@ -24,6 +24,7 @@ namespace BotClient
     ///    BotClient 3               봇 3마리
     ///    BotClient 1 --nick 봇     닉네임 앞부분 지정 (봇1, 봇2 …)
     ///    BotClient 2 --rounds 3    3판 하고 종료
+    ///    BotClient 2 --passive     쏘지 않고 돌아다니기만 (맵 기믹 · 아이템 구경용)
     ///
     ///  봇이 하는 일 : 가장 가까운 적에게 다가가고, 같은 줄(가로·세로·대각)에 서면 쏩니다.
     ///  봇도 "의도" 만 보냅니다 — 맞았는지는 서버가 정합니다.
@@ -36,6 +37,7 @@ namespace BotClient
         public const int UDP_PORT = 7778;
 
         public static int RoundsToPlay = 0;      // 0 = 계속
+        public static bool Passive;              // --passive : 쏘지 않고 돌아다니기만 (맵 기믹 · 아이템 시험용)
         public static int RoundsSeen;
         private static readonly object _printLock = new object();
 
@@ -50,6 +52,7 @@ namespace BotClient
                 if (args[i] == "--nick" && i + 1 < args.Length) prefix = args[++i];
                 else if (args[i] == "--rounds" && i + 1 < args.Length && int.TryParse(args[i + 1], out int r)) { RoundsToPlay = r; i++; }
                 else if (args[i] == "--ip" && i + 1 < args.Length) ServerIp = args[++i];
+                else if (args[i] == "--passive") Passive = true;
                 else if (int.TryParse(args[i], out int n) && n >= 1 && n <= 4) count = n;
             }
 
@@ -373,14 +376,14 @@ namespace BotClient
                 // 같은 줄이면 쏘기
                 bool aligned = target.x == me.x || target.y == me.y || Math.Abs(target.x - me.x) == Math.Abs(target.y - me.y);
                 int dist = Math.Max(Math.Abs(target.x - me.x), Math.Abs(target.y - me.y));
-                if (aligned && dist <= 10 && now - lastFire >= FireMs[_character] + 20)
+                if (!Program.Passive && aligned && dist <= 10 && now - lastFire >= FireMs[_character] + 20)
                 {
                     lastFire = now;
                     await SendUdpAsync($"FIRE|{_playerId}|{++_seq}|{dx}|{dy}");
                 }
 
                 // 가끔 스킬
-                if (now - lastSkill > 9000 && dist <= 3 && _rng.Next(100) < 30)
+                if (!Program.Passive && now - lastSkill > 9000 && dist <= 3 && _rng.Next(100) < 30)
                 {
                     lastSkill = now;
                     await SendUdpAsync($"SKILL|{_playerId}|{++_seq}|0|0");
@@ -392,7 +395,7 @@ namespace BotClient
                 if (now - lastMove >= stepMs)
                 {
                     int mx = dx, my = dy;
-                    if (dist <= 2 || _rng.Next(100) < 25) { mx = _rng.Next(-1, 2); my = _rng.Next(-1, 2); }
+                    if (dist <= 2 || Program.Passive || _rng.Next(100) < 25) { mx = _rng.Next(-1, 2); my = _rng.Next(-1, 2); }
                     if (mx == 0 && my == 0) mx = 1;
                     if (holes.Contains((me.x + mx, me.y + my))) { mx = -mx; my = -my; }
 

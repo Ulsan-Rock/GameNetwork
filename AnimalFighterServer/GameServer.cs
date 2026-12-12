@@ -306,7 +306,7 @@ namespace AnimalFighterServer
                         "kill"     => $"✖ {e.Target} 탈락 ← {(string.IsNullOrEmpty(e.Who) ? e.Cause : e.Who)}",
                         "pickup"   => $"{e.Who} 이(가) {e.Item} 획득 ({e.X},{e.Y})" + (e.Hp != null ? $" HP {e.Hp}" : ""),
                         "skill"    => $"{e.Who} 스킬 {e.Item} ({e.X},{e.Y})",
-                        "zone"     => $"자기장 축소 → ({e.X},{e.Y}) 부터 {e.Count} 칸 안쪽",
+                        "zone"     => $"자기장 축소 → 안전 구역 {e.Item} ({e.X},{e.Y} 부터)",
                         "collapse" => $"땅 {e.Count}칸 붕괴",
                         "end"      => $"■ 판 끝 ({e.Cause}) — 1위 {e.Who}",
                         _          => $"{e.Type} {e.Who}",
