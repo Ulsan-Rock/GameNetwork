@@ -23,8 +23,8 @@ namespace AnimalFighter
     public class NetworkClient
     {
         // ── 연결 정보 ──
-        private const string SERVER_IP   = "127.0.0.1";
-        private const int    SERVER_PORT = 7777;
+        private static string SERVER_IP   => GameConfig.ServerIp;
+        private const  int    SERVER_PORT = GameConfig.TCP_PORT;
 
         private TcpClient _client;
         private NetworkStream _stream;
@@ -36,10 +36,17 @@ namespace AnimalFighter
         // (Unity는 다른 쓰레드에서 UI를 건드릴 수 없기 때문)
         private readonly ConcurrentQueue<string> _receiveQueue = new ConcurrentQueue<string>();
 
+        /// <summary>
+        /// [애니멀 파이터] 보내기는 한 번에 하나씩
+        ///   채팅 · 준비 · 캐릭터 선택을 연달아 누르면 WriteAsync 가 겹칠 수 있습니다.
+        ///   겹치면 길이 머리말과 본문이 섞여서 서버가 패킷을 못 읽습니다.
+        /// </summary>
+        private readonly SemaphoreSlim _sendLock = new SemaphoreSlim(1, 1);
+
         // ═══════════════════════════════════════
         // 접속
         // ═══════════════════════════════════════
-        public async Task<bool> ConnectAsync(string nickname)
+        public async Task<bool> ConnectAsync(string nickname, int character)
         {
             try
             {
@@ -54,7 +61,7 @@ namespace AnimalFighter
                 _ = ReceiveLoopAsync();
 
                 // 로그인 패킷 전송
-                await SendAsync(new { Type = 1, Nickname = nickname });
+                await SendAsync(new LoginMessage { Nickname = nickname, Character = character });
 
                 return true;
             }
@@ -89,7 +96,9 @@ namespace AnimalFighter
                 Buffer.BlockCopy(body, 0, full, header.Length, body.Length);
 
                 // 4. 전송
-                await _stream.WriteAsync(full, 0, full.Length);
+                await _sendLock.WaitAsync();
+                try { await _stream.WriteAsync(full, 0, full.Length); }
+                finally { _sendLock.Release(); }
 
                 Debug.Log($"[송신] {json}");
             }
@@ -248,7 +257,7 @@ namespace AnimalFighter
                     if (json[end] == '\\') end++;
                     end++;
                 }
-                return json.Substring(idx, end - idx);
+                return Unescape(json.Substring(idx, end - idx));
             }
             else
             {
@@ -259,10 +268,45 @@ namespace AnimalFighter
             }
         }
 
+        /// <summary>JSON 문자열 안의 \" \\ \n \uXXXX 를 원래 글자로</summary>
+        private static string Unescape(string s)
+        {
+            if (s.IndexOf('\\') < 0) return s;
+            var sb = new StringBuilder(s.Length);
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (c != '\\' || i + 1 >= s.Length) { sb.Append(c); continue; }
+                char n = s[++i];
+                switch (n)
+                {
+                    case 'n': sb.Append('\n'); break;
+                    case 't': sb.Append('\t'); break;
+                    case 'r': break;
+                    case 'u':
+                        if (i + 4 < s.Length && int.TryParse(s.Substring(i + 1, 4), System.Globalization.NumberStyles.HexNumber, null, out int code))
+                        { sb.Append((char)code); i += 4; }
+                        break;
+                    default: sb.Append(n); break;
+                }
+            }
+            return sb.ToString();
+        }
+
         public static int GetInt(string json, string key)
         {
             string v = GetString(json, key);
             return int.TryParse(v, out int result) ? result : 0;
         }
     }
+
+    // ═══════════════════════════════════════
+    // [애니멀 파이터] 보내는 패킷 (TCP)
+    //
+    //   JsonUtilityWrapper 가 "속성" 만 읽으므로 { get; set; } 으로 만듭니다.
+    // ═══════════════════════════════════════
+    public class LoginMessage  { public int Type { get; set; } = 1; public string Nickname { get; set; } = ""; public int Character { get; set; } }
+    public class ChatMessage   { public int Type { get; set; } = 2; public string Message  { get; set; } = ""; }
+    public class SelectMessage { public int Type { get; set; } = 3; public int Character { get; set; } }
+    public class ReadyMessage  { public int Type { get; set; } = 4; public int Ready { get; set; } }
 }

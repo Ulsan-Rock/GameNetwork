@@ -296,6 +296,10 @@ namespace AnimalFighterServer
                 TotalPoints = TotalPoints,
             });
 
+            // 대기실에서 돌아다닐 자리 (가운데쯤 아무 데나)
+            X = PrevX = Random.Shared.Next(4, GameRules.MAP_W - 4);
+            Y = PrevY = Random.Shared.Next(3, GameRules.MAP_H - 3);
+
             LoggedIn = true;
 
             // 판이 진행 중이면 지금 상황을, 대기실이면 대기실 상태를 알려 줍니다

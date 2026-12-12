@@ -103,5 +103,73 @@ namespace AnimalFighter
 
             return img;
         }
+
+        // ═══════════════════════════════════════
+        // [애니멀 파이터] 입력칸 (닉네임 · 채팅)
+        //
+        //   InputField 를 쓰면 한글 조합(IME)이 Windows 에서 그대로 됩니다.
+        //   InputField 는 EventSystem 이 있어야 키보드 입력을 받습니다.
+        // ═══════════════════════════════════════
+        public static void EnsureEventSystem()
+        {
+            if (Object.FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>() != null) return;
+
+            GameObject go = new GameObject("EventSystem");
+            go.AddComponent<UnityEngine.EventSystems.EventSystem>();
+            go.AddComponent<UnityEngine.EventSystems.StandaloneInputModule>();
+        }
+
+        public static InputField CreateInputField(
+            Transform parent, string name, string placeholder, int fontSize,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
+            Vector2 anchoredPos, Vector2 sizeDelta)
+        {
+            EnsureEventSystem();
+
+            Image bg = CreatePanel(parent, name, new Color(0.03f, 0.04f, 0.09f, 0.85f),
+                                   anchorMin, anchorMax, pivot, anchoredPos, sizeDelta);
+
+            Text text = CreateText(bg.transform, "Text", "", fontSize, Color.white,
+                                   Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+                                   Vector2.zero, new Vector2(-16, -4), TextAnchor.MiddleLeft);
+            text.supportRichText    = false;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow   = VerticalWrapMode.Truncate;
+
+            Text ph = CreateText(bg.transform, "Placeholder", placeholder, fontSize,
+                                 new Color(0.55f, 0.60f, 0.72f),
+                                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+                                 Vector2.zero, new Vector2(-16, -4), TextAnchor.MiddleLeft, FontStyle.Italic);
+            ph.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            InputField input = bg.gameObject.AddComponent<InputField>();
+            input.textComponent  = text;
+            input.placeholder    = ph;
+            input.lineType       = InputField.LineType.SingleLine;
+            input.characterLimit = 100;
+            input.targetGraphic  = bg;
+            return input;
+        }
+
+        /// <summary>
+        /// 가로 막대 (HP 바 · 쿨타임 바) — 바탕 + 채움
+        /// 채움 비율은 SetBar 로 바꿉니다 (anchorMax.x 를 0~1 로)
+        /// </summary>
+        public static Image CreateBar(Transform parent, string name, Color back, Color fill,
+                                      Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
+                                      Vector2 anchoredPos, Vector2 sizeDelta)
+        {
+            Image bg = CreatePanel(parent, name, back, anchorMin, anchorMax, pivot, anchoredPos, sizeDelta);
+            Image fg = CreatePanel(bg.transform, "Fill", fill,
+                                   Vector2.zero, Vector2.one, new Vector2(0, 0.5f), Vector2.zero, Vector2.zero);
+            return fg;
+        }
+
+        public static void SetBar(Image fill, float ratio)
+        {
+            if (fill == null) return;
+            RectTransform rt = fill.rectTransform;
+            rt.anchorMax = new Vector2(Mathf.Clamp01(ratio), 1f);
+        }
     }
 }

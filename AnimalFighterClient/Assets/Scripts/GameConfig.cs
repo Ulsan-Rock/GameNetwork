@@ -3,52 +3,107 @@ using UnityEngine;
 namespace AnimalFighter
 {
     /// <summary>
-    /// 게임 전역 설정값
-    /// 서버와 클라이언트가 동일한 값을 사용해야 합니다.
+    /// 애니멀 파이터 클라이언트 설정
+    ///
+    /// ★ 서버 GameRules.cs 와 같은 값이어야 하는 것들이 있습니다.
+    ///   (걸음 틱 · 발사 쿨타임 · 대각선 보정)
+    ///   다르면 예측(6주차)이 틀어져서 내 캐릭터가 자꾸 뒤로 튑니다.
+    ///
+    ///   판정에 쓰는 값(피해 · HP · 아이템 효과)은 서버만 압니다.
+    ///   여기 있는 HP 등은 대기실 화면에 "보여주기" 용입니다.
     /// </summary>
     public static class GameConfig
     {
-        // ── 맵 크기 (격자 단위) ──
+        // ── 서버 주소 ── (같은 PC 에서 서버를 켜면 127.0.0.1)
+        public static string ServerIp = "127.0.0.1";
+        public const int TCP_PORT = 7777;
+        public const int UDP_PORT = 7778;
+
+        // ── 맵 ──
         public const int MAP_WIDTH  = 20;
         public const int MAP_HEIGHT = 12;
 
-        // ── 게임 규칙 ──
-        public const float ROUND_TIME     = 60f;   // 한 판 시간(초)
-        public const int   MAX_PLAYERS    = 4;     // 방 최대 인원
-        public const int   ITEM_MAX_COUNT = 8;     // 맵에 동시에 존재하는 아이템 수
-        public const float ITEM_SPAWN_SEC = 1.5f;  // 아이템 생성 주기(초)
+        // ── 틱 ── 서버와 같음 (33ms ≒ 초당 30번)
+        public const float TICK = 0.033f;
 
-        // ── 이동 ──
-        //
-        //  ★ 이 값은 서버의 GameLoop.STEP_TICKS 와 같아야 합니다
-        //
-        //      서버   STEP_TICKS = 4   →  4 x 33ms = 132ms
-        //      클라   MOVE_COOLDOWN   =  0.132초
-        //
-        //  클라가 더 빠르면 입력이 서버 버퍼에 쌓여 조작이 밀립니다.
-        //  클라가 더 느리면 손해만 봅니다.
-        //  예측이 맞으려면 양쪽 속도가 같아야 합니다.
-        public const float MOVE_COOLDOWN = 0.132f;  // 이동 쿨다운(초)
+        public const int MAX_PLAYERS = 4;
 
-        // ── 아이템 점수 ──
-        public const int SCORE_COIN = 1;
-        public const int SCORE_GEM  = 5;
-
-        // ── 색상 (플레이어 4명) ──
-        public static readonly Color[] PlayerColors = {
-            new Color(0.18f, 0.75f, 0.44f),  // 초록 (나)
-            new Color(0.98f, 0.38f, 0.40f),  // 빨강
-            new Color(0.31f, 0.60f, 0.85f),  // 파랑
-            new Color(0.96f, 0.62f, 0.14f),  // 주황
+        // ── 캐릭터 ── (서버 GameRules.DefaultCharacters · sql/schema.sql 과 같은 순서)
+        public static readonly string[] CharNames   = { "토끼", "곰", "여우", "거북" };
+        public static readonly string[] CharLetters = { "토", "곰", "여", "거" };
+        public static readonly int[]    CharHp      = { 80, 150, 100, 100 };
+        public static readonly int[]    StepTicks   = { 3, 5, 4, 4 };      // 한 칸 걷는 틱
+        public static readonly int[]    FireTicks   = { 15, 15, 9, 15 };   // 발사 쿨타임 틱
+        public static readonly int[]    SkillTicks  = { 182, 242, 182, 242 };
+        public static readonly string[] SkillNames  = { "깡총", "포효", "부채꼴", "껍질" };
+        public static readonly string[] CharDesc    =
+        {
+            "HP 80 · 가장 빠름\n스킬 깡총 : 앞으로 3칸 순간이동",
+            "HP 150 · 느림\n스킬 포효 : 주변 8칸에 피해 25",
+            "HP 100 · 연사 (0.3초)\n스킬 부채꼴 : 3방향 동시 발사",
+            "HP 100 · 받는 피해 -30%\n스킬 껍질 : 2초 무적 (이동 불가)",
+        };
+        public static readonly Color[] CharColors =
+        {
+            new Color(0.98f, 0.80f, 0.86f),   // 토끼 분홍
+            new Color(0.62f, 0.42f, 0.26f),   // 곰 갈색
+            new Color(0.98f, 0.55f, 0.18f),   // 여우 주황
+            new Color(0.36f, 0.72f, 0.42f),   // 거북 초록
         };
 
-        // ── 색상 (기타) ──
-        public static readonly Color ColorBackground = new Color(0.10f, 0.12f, 0.23f);
-        public static readonly Color ColorGrid       = new Color(0.16f, 0.19f, 0.32f);
-        public static readonly Color ColorCoin       = new Color(0.98f, 0.91f, 0.58f);
-        public static readonly Color ColorGem        = new Color(0.55f, 0.85f, 0.98f);
+        /// <summary>
+        /// 실제 걸음 틱 — 서버 GameRules.StepTicks 와 같은 식
+        ///   신발 : 1틱 빠르게 (최소 2) · 대각선 : 1.5배 올림
+        /// </summary>
+        public static int StepTicksFor(int character, bool speedBuff, bool diagonal)
+        {
+            int baseTicks = StepTicks[Mathf.Clamp(character, 0, 3)];
+            int t = speedBuff ? Mathf.Max(2, baseTicks - 1) : baseTicks;
+            return diagonal ? (t * 3 + 1) / 2 : t;
+        }
 
-        /// <summary>격자 좌표가 맵 안에 있는지 검사</summary>
+        // ── 아이템 ── (서버 ItemKind 와 같은 번호)
+        public static readonly string[] ItemNames   = { "구급상자", "신발", "고추", "방패" };
+        public static readonly string[] ItemLetters = { "+", "신", "고", "방" };
+        public static readonly string[] ItemDesc    = { "HP +30", "5초간 빨라짐", "5초간 피해 2배", "피격 1회 무효" };
+        public static readonly Color[]  ItemColors  =
+        {
+            new Color(0.95f, 0.30f, 0.32f),
+            new Color(0.35f, 0.85f, 0.95f),
+            new Color(0.98f, 0.45f, 0.12f),
+            new Color(0.45f, 0.60f, 0.98f),
+        };
+
+        // ── 맵 ──
+        public static readonly string[] MapNames = { "자기장", "총알 난사", "땅 붕괴" };
+        public static readonly string[] MapDesc  =
+        {
+            "15초부터 안전 구역이 좁아집니다 — 붉은 곳에 있으면 1초마다 10 피해",
+            "테두리에서 주인 없는 총알이 날아옵니다 — 30초부터 두 배",
+            "10초부터 바닥이 무너집니다 — 깜빡이는 칸에서 벗어나세요",
+        };
+
+        // ── STATE 상태 칸 (서버 StateFlag 와 같음) ──
+        public const int FLAG_ALIVE      = 1;
+        public const int FLAG_SHIELD     = 2;
+        public const int FLAG_SPEED      = 4;
+        public const int FLAG_POWER      = 8;
+        public const int FLAG_INVINCIBLE = 16;
+        public const int FLAG_IN_MATCH   = 32;
+        public const int FLAG_READY      = 64;
+
+        // ── 색 ──
+        public static readonly Color ColorBackground = new Color(0.10f, 0.12f, 0.20f);
+        public static readonly Color ColorBoard      = new Color(0.16f, 0.21f, 0.18f);
+        public static readonly Color ColorGrid       = new Color(0.24f, 0.30f, 0.26f);
+        public static readonly Color ColorZone       = new Color(0.85f, 0.15f, 0.20f, 0.28f);
+        public static readonly Color ColorHole       = new Color(0.02f, 0.02f, 0.04f, 1f);
+        public static readonly Color ColorWarn       = new Color(1.00f, 0.55f, 0.10f, 0.75f);
+        public static readonly Color ColorMe         = new Color(1.00f, 0.92f, 0.30f);
+        public static readonly Color ColorBulletMine = new Color(1.00f, 0.95f, 0.45f);
+        public static readonly Color ColorBullet     = new Color(1.00f, 1.00f, 1.00f);
+        public static readonly Color ColorBulletEnv  = new Color(0.80f, 0.45f, 1.00f);
+
         public static bool IsInside(int x, int y)
         {
             return x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT;
