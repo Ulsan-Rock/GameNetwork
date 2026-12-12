@@ -24,7 +24,7 @@ namespace AnimalFighter
             GameObject go = new GameObject("GameManager");
             go.AddComponent<GameManager>();
 
-            Debug.Log("[BattleArena] 게임을 시작합니다. (서버 미연결 · 2주차 데모)");
+            Debug.Log("[AnimalFighter] 게임을 시작합니다.");
         }
     }
 }

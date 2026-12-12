@@ -611,7 +611,7 @@ namespace AnimalFighterServer
                     if (cmd.Seq != s.UdpToken)
                     {
                         _rejectCount++;
-                        Cheat.Report(s, "토큰", $"UDP 토큰이 틀린 HELLO ({cmd.From}) — 남의 번호로 주소 등록 시도");
+                        Cheat.Report(s, "토큰", $"토큰이 틀린 HELLO ({cmd.From}) — 이 사람 주소를 가로채려는 시도");
                         continue;
                     }
                     if (!Equals(s.UdpEndPoint, cmd.From))
@@ -629,7 +629,7 @@ namespace AnimalFighterServer
                 if (s.UdpEndPoint == null || !Equals(s.UdpEndPoint, cmd.From))
                 {
                     _rejectCount++;
-                    Cheat.Report(s, "주소", $"{cmd.Kind} 이(가) 등록되지 않은 주소 {cmd.From} 에서 옴 — 다른 사람 행세");
+                    Cheat.Report(s, "주소", $"다른 주소 {cmd.From} 에서 이 사람 번호로 {cmd.Kind} — 다른 사람 행세 시도");
                     continue;
                 }
 
@@ -662,7 +662,7 @@ namespace AnimalFighterServer
                         if (!DefenseOff && s.NextFireTick - _tick > FIRE_GRACE_TICKS)
                         {
                             _fireBlocked++;
-                            if (s.PendingFire) Cheat.Report(s, "연사", "발사 쿨타임 중에 FIRE 를 계속 보냄");
+                            Cheat.Report(s, "연사", $"발사 쿨타임이 {s.NextFireTick - _tick}틱 남았는데 FIRE — 버림");
                             break;
                         }
                         s.PendingFire = true;
