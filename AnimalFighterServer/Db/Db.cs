@@ -61,26 +61,48 @@ namespace AnimalFighterServer
             public string Mongo            { get; set; } = "";   // 10주차 추가
         }
 
-        /// <summary>설정 파일 읽기</summary>
+        // ═══════════════════════════════════════
+        // [애니멀 파이터] 설정 파일이 없을 때 쓰는 기본값 — 전부 localhost
+        //
+        //   교수님 PC 에서 압축을 풀고 바로 실행할 수 있게 (기말 공지 6쪽)
+        //     A. 코드 안의 기본 주소는 전부 localhost
+        //     B. dbsettings.json 이 있으면 그 값을 씀 (압축 파일에 같이 넣음)
+        //
+        //   계정 af_server 와 비밀번호는 sql/schema.sql 이 만드는 것과 같습니다.
+        //   (게임 서버 전용 · SELECT/INSERT/UPDATE 만 가능한 계정 — 8주차 최소 권한)
+        // ═══════════════════════════════════════
+        public const string DEFAULT_MYSQL =
+            "Server=127.0.0.1;Port=3306;Database=animal_fighter;User ID=af_server;Password=af-server-2026;Connection Timeout=3;";
+        public const string DEFAULT_REDIS = "127.0.0.1:6379";
+        public const string DEFAULT_MONGO = "mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=3000";
+
+        /// <summary>설정 파일 읽기 — 없으면 localhost 기본값</summary>
         public static bool LoadSettings()
         {
             string path = Path.Combine(AppContext.BaseDirectory, SETTINGS_FILE);
 
-            if (!File.Exists(path))
+            Settings? s = null;
+            if (File.Exists(path))
             {
-                Console.ForegroundColor = ConsoleColor.Yellow;
-                Console.WriteLine($"[DB] {SETTINGS_FILE} 가 없습니다.");
-                Console.WriteLine("     dbsettings.sample.json 을 복사해서 dbsettings.json 으로 만들고");
-                Console.WriteLine("     비밀번호를 적은 뒤 다시 빌드하세요.");
-                Console.ResetColor();
-                return false;
+                try
+                {
+                    s = JsonConvert.DeserializeObject<Settings>(File.ReadAllText(path));
+                    Console.WriteLine($"[DB] 설정 파일 {SETTINGS_FILE} 을 읽었습니다");
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[DB] {SETTINGS_FILE} 을 읽지 못했습니다 ({ex.Message}) — 기본값(localhost)을 씁니다");
+                }
+            }
+            else
+            {
+                Console.WriteLine($"[DB] {SETTINGS_FILE} 가 없어서 기본값(localhost · af_server)을 씁니다");
             }
 
-            Settings? s = JsonConvert.DeserializeObject<Settings>(File.ReadAllText(path));
-            ConnectionString = s?.ConnectionString ?? "";
-            RedisConfig      = s?.Redis ?? "";
-            MongoConfig      = s?.Mongo ?? "";
-            return ConnectionString.Length > 0;
+            ConnectionString = string.IsNullOrWhiteSpace(s?.ConnectionString) ? DEFAULT_MYSQL : s!.ConnectionString;
+            RedisConfig      = string.IsNullOrWhiteSpace(s?.Redis)            ? DEFAULT_REDIS : s!.Redis;
+            MongoConfig      = string.IsNullOrWhiteSpace(s?.Mongo)            ? DEFAULT_MONGO : s!.Mongo;
+            return true;
         }
 
         /// <summary>
@@ -141,9 +163,9 @@ namespace AnimalFighterServer
                 Console.WriteLine($"[DB] 연결 실패 ({ex.Number}) {ex.Message}");
                 Console.WriteLine(ex.Number switch
                 {
-                    1045 => "     → 아이디나 비밀번호가 틀렸습니다. dbsettings.json 을 확인하세요.",
-                    1049 => "     → DB 가 없습니다. Database/00_setup.sql 을 먼저 실행하세요.",
-                    1042 => "     → MySQL 서버가 꺼져 있습니다. 서비스(MySQL84)를 확인하세요.",
+                    1045 => "     → 아이디나 비밀번호가 틀렸습니다. sql/schema.sql 을 실행했는지, dbsettings.json 을 확인하세요.",
+                    1049 => "     → DB 가 없습니다. sql/schema.sql 을 먼저 실행하세요 (README 실행 순서 2번).",
+                    1042 => "     → MySQL 서버가 꺼져 있습니다. 서비스(MySQL80 · MySQL84)를 확인하세요.",
                     _    => "     → 7주차 워크북의 에러 번호 표를 확인하세요.",
                 });
                 Console.WriteLine("     DB 없이 시작합니다. 게임은 되지만 결과는 저장되지 않습니다.");

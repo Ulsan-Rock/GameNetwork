@@ -8,13 +8,15 @@ namespace AnimalFighterServer
     /// players 테이블의 한 줄
     ///
     /// ★ 테이블 한 줄 = C# 객체 하나
-    ///   칸 이름 best_score → 속성 이름 BestScore
+    ///   칸 이름 total_points → 속성 이름 TotalPoints
     /// </summary>
     public class PlayerRecord
     {
         public int    Id          { get; set; }
         public string Nickname    { get; set; } = "";
-        public int    BestScore   { get; set; }
+        public int    TotalPoints { get; set; }
+        public int    TotalKills  { get; set; }
+        public int    Wins        { get; set; }
         public int    GamesPlayed { get; set; }
     }
 
@@ -91,7 +93,7 @@ namespace AnimalFighterServer
         // ═══════════════════════════════════════
         // 닉네임으로 찾기 — 없으면 null
         //
-        //   SQL   SELECT id, nickname, best_score, games_played
+        //   SQL   SELECT id, nickname, total_points, total_kills, wins, games_played
         //         FROM players WHERE nickname = @nick
         //
         //   예제 I 5번과 같은 모양입니다.
@@ -117,14 +119,14 @@ namespace AnimalFighterServer
             {
                 // ✗ 시연용 구멍 : 사용자가 보낸 글자가 SQL 의 일부가 됩니다
                 cmd = new MySqlCommand(
-                    "SELECT id, nickname, best_score, games_played " +
+                    "SELECT id, nickname, total_points, total_kills, wins, games_played " +
                     "FROM players WHERE nickname = '" + nickname + "'", conn);
             }
             else
             {
                 // ✓ 파라미터 : 사용자가 보낸 글자는 끝까지 "값" 입니다
                 cmd = new MySqlCommand(
-                    "SELECT id, nickname, best_score, games_played " +
+                    "SELECT id, nickname, total_points, total_kills, wins, games_played " +
                     "FROM players WHERE nickname = @nick", conn);
                 cmd.Parameters.AddWithValue("@nick", nickname);
             }
@@ -138,10 +140,12 @@ namespace AnimalFighterServer
 
                 return new PlayerRecord
                 {
-                    Id          = reader.GetInt32(0),     // id           INT
-                    Nickname    = reader.GetString(1),    // nickname     VARCHAR(20)
-                    BestScore   = reader.GetInt32(2),     // best_score   INT
-                    GamesPlayed = reader.GetInt32(3),     // games_played INT
+                    Id          = reader.GetInt32(0),     // id            INT
+                    Nickname    = reader.GetString(1),    // nickname      VARCHAR(20)
+                    TotalPoints = reader.GetInt32(2),     // total_points  INT
+                    TotalKills  = reader.GetInt32(3),     // total_kills   INT
+                    Wins        = reader.GetInt32(4),     // wins          INT
+                    GamesPlayed = reader.GetInt32(5),     // games_played  INT
                 };
             }
         }
@@ -151,7 +155,7 @@ namespace AnimalFighterServer
         //
         //   SQL   INSERT INTO players (nickname) VALUES (@nick)
         //
-        //   best_score · total_score · games_played 는 DEFAULT 0 이라 안 적어도 됩니다.
+        //   total_points · total_kills · wins · games_played 는 DEFAULT 0 이라 안 적어도 됩니다.
         //   예제 I 6번과 같은 모양입니다.
         // ═══════════════════════════════════════
         public static async Task<PlayerRecord> CreateAsync(string nickname)

@@ -12,32 +12,37 @@ namespace AnimalFighterServer
     ///
     ///  ── 키 하나에 전체 랭킹 ──
     ///
-    ///    키      ba:rank:best          (게임:용도:종류 — 콜론으로 나누는 게 관례)
+    ///    키      af:rank:points        (게임:용도:종류 — 콜론으로 나누는 게 관례)
     ///    멤버    닉네임                 (이 게임은 닉네임 = 계정, 바뀌지 않음)
-    ///    점수    최고 점수
+    ///    점수    누적 포인트            (판마다 순위 포인트 + 킬 포인트가 쌓임)
     ///
     ///    Sorted Set 은 넣는 순간 점수 순으로 자리를 잡습니다.
     ///    그래서 TOP 10 도, "내가 몇 등인지" 도 바로 나옵니다.
     ///
     ///  ── 명령과 C# 메서드 ──
     ///
-    ///    Redis 명령                              C#
-    ///    ─────────────────────────────────────   ──────────────────────────────────────────
-    ///    ZADD ba:rank:best 23 홍길동             SortedSetAddAsync(키, 닉, 점수)
-    ///    ZREVRANGE ba:rank:best 0 9 WITHSCORES   SortedSetRangeByRankWithScoresAsync(키, 0, 9, Order.Descending)
-    ///    ZREVRANK ba:rank:best 홍길동            SortedSetRankAsync(키, 닉, Order.Descending)
-    ///    ZSCORE ba:rank:best 홍길동              SortedSetScoreAsync(키, 닉)
-    ///    ZCARD ba:rank:best                      SortedSetLengthAsync(키)
+    ///    Redis 명령                                C#
+    ///    ───────────────────────────────────────   ──────────────────────────────────────────
+    ///    ZADD af:rank:points 86 홍길동             SortedSetAddAsync(키, 닉, 점수)
+    ///    ZREVRANGE af:rank:points 0 4 WITHSCORES   SortedSetRangeByRankWithScoresAsync(키, 0, 4, Order.Descending)
+    ///    ZREVRANK af:rank:points 홍길동            SortedSetRankAsync(키, 닉, Order.Descending)
+    ///    ZSCORE af:rank:points 홍길동              SortedSetScoreAsync(키, 닉)
+    ///    ZCARD af:rank:points                      SortedSetLengthAsync(키)
     ///
     ///  ── 원본은 MySQL ──
     ///
-    ///    Redis 를 껐다 켜서 비어 있으면 MySQL 의 players.best_score 로 다시 채웁니다(RebuildAsync).
+    ///    판 결과를 MySQL 에 먼저 저장하고(트랜잭션), MySQL 이 계산한 누적 포인트를
+    ///    Redis 에 "그대로" 넣습니다 (ZADD). 더하기(ZINCRBY)를 하지 않는 이유 —
+    ///    저장을 재시도하거나 Redis 를 MySQL 로 다시 채운 직후에 더하면 두 번 더해질 수 있습니다.
+    ///    값을 덮어쓰면 몇 번을 다시 해도 결과가 같습니다.
+    ///
+    ///    Redis 를 껐다 켜서 비어 있으면 MySQL 의 players.total_points 로 다시 채웁니다(RebuildAsync).
     ///    그래서 Redis 에는 "잃어도 되는 것" 만 둡니다.
     /// ═══════════════════════════════════════════════
     /// </summary>
     public static class RankingCache
     {
-        public const string KEY = "ba:rank:best";
+        public const string KEY = "af:rank:points";
 
         public class Entry
         {
@@ -47,46 +52,21 @@ namespace AnimalFighterServer
         }
 
         /// <summary>
-        /// 최고 점수 갱신 — 판이 저장된 뒤 참가자마다 부릅니다
+        /// 누적 포인트 반영 — 판이 MySQL 에 저장된 뒤 참가자마다 부릅니다
         ///
-        /// 돌려주는 값 : 최고 기록이 바뀌었으면 true
-        ///
-        /// ★ 그냥 ZADD 를 하면 덮어씁니다
-        ///   23점이던 사람이 이번 판 15점이면 15점이 됩니다. 그래서 "더 클 때만" 넣습니다.
-        ///
-        /// ★ 읽고 → 비교하고 → 쓰기 (세 단계)
-        ///   ZSCORE 로 지금 점수를 읽고, C# 에서 비교하고, 클 때만 ZADD.
-        ///   예제 R 3번에서 본 것처럼 세 단계 사이에 다른 요청이 끼어들 수 있는데,
-        ///   우리 서버는 저장 작업자 "하나" 가 판을 차례로 처리하므로 끼어들 상대가 없습니다.
-        ///   (서버가 여러 대가 되면 문제가 됩니다 → 최신 Redis 6.2+ 는 ZADD GT 한 명령으로 해결)
+        ///   Redis   ZADD af:rank:points 누적포인트 닉네임
+        ///   C#      await RedisCache.Db0.SortedSetAddAsync(KEY, nickname, totalPoints);
         /// </summary>
-        public static async Task<bool> UpdateBestAsync(string nickname, int score)
+        public static async Task SetPointsAsync(string nickname, int totalPoints)
         {
-            // ═══════════════════════════════════════
-            // [9주차 TODO 2 · 완성] 최고 점수 갱신
-            //
-            //   Redis   ZSCORE ba:rank:best 닉네임          → 지금 점수 (없으면 nil)
-            //           (더 크면) ZADD ba:rank:best 점수 닉네임
-            //
-            //   C#      double? now = await RedisCache.Db0.SortedSetScoreAsync(KEY, nickname);
-            //           if (now == null || score > now.Value)
-            //           {
-            //               await RedisCache.Db0.SortedSetAddAsync(KEY, nickname, score);
-            //               return true;
-            //           }
-            //           return false;
-            //
-            //   now == null : 랭킹에 처음 들어오는 사람 → 점수가 0 이어도 넣습니다
-            // ═══════════════════════════════════════
-            IDatabase db = RedisCache.Db0;
+            await RedisCache.Db0.SortedSetAddAsync(KEY, nickname, totalPoints);
+        }
 
-            double? now = await db.SortedSetScoreAsync(KEY, nickname);
-            if (now == null || score > now.Value)
-            {
-                await db.SortedSetAddAsync(KEY, nickname, score);
-                return true;
-            }
-            return false;
+        /// <summary>내 점수 (랭킹에 없으면 null)</summary>
+        public static async Task<int?> PointsOfAsync(string nickname)
+        {
+            double? v = await RedisCache.Db0.SortedSetScoreAsync(KEY, nickname);
+            return v == null ? null : (int)v.Value;
         }
 
         /// <summary>TOP N — 점수 높은 순</summary>
@@ -95,7 +75,7 @@ namespace AnimalFighterServer
             // ═══════════════════════════════════════
             // [9주차 TODO 3 · 완성] TOP N
             //
-            //   Redis   ZREVRANGE ba:rank:best 0 (n-1) WITHSCORES
+            //   Redis   ZREVRANGE af:rank:points 0 (n-1) WITHSCORES
             //   C#      SortedSetRangeByRankWithScoresAsync(KEY, 0, n - 1, Order.Descending)
             //
             //   돌려받는 것 : SortedSetEntry[]   — e.Element (멤버, RedisValue) · e.Score (double)
@@ -131,7 +111,7 @@ namespace AnimalFighterServer
             // ═══════════════════════════════════════
             // [9주차 TODO 4 · 완성] 내 순위
             //
-            //   Redis   ZREVRANK ba:rank:best 닉네임
+            //   Redis   ZREVRANK af:rank:points 닉네임
             //   C#      long? r = await SortedSetRankAsync(KEY, nickname, Order.Descending);
             //
             //   r 이 null 이면 null, 아니면 (int)r + 1
@@ -152,7 +132,7 @@ namespace AnimalFighterServer
         public static async Task<int> RebuildAsync()
         {
             // ── MySQL 에서 읽기 (8주차와 같은 모양, 완성본) ──
-            List<RankingRepository.ScoreRow> rows = await RankingRepository.AllBestScoresAsync();
+            List<RankingRepository.PointRow> rows = await RankingRepository.AllPointsAsync();
 
             // ═══════════════════════════════════════
             // [9주차 TODO 5 · 완성] Redis 다시 채우기
@@ -170,7 +150,7 @@ namespace AnimalFighterServer
             var batch = new List<SortedSetEntry>(1000);
             foreach (var row in rows)
             {
-                batch.Add(new SortedSetEntry(row.Nickname, row.BestScore));
+                batch.Add(new SortedSetEntry(row.Nickname, row.TotalPoints));
                 if (batch.Count == 1000)
                 {
                     await db.SortedSetAddAsync(KEY, batch.ToArray());

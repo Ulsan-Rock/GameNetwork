@@ -7,19 +7,29 @@ using System.Threading.Tasks;
 
 namespace AnimalFighterServer
 {
+    /// <summary>[애니멀 파이터] 조작 종류</summary>
+    public enum InputKind
+    {
+        Move  = 0,   // 이쪽으로 갈래
+        Fire  = 1,   // 이쪽으로 쏠래
+        Skill = 2,   // 스킬 쓸래
+        Hello = 3,   // UDP 주소 등록 (Seq 자리에 토큰)
+    }
+
     /// <summary>
     /// 클라이언트가 보낸 조작 하나
     ///
     /// 좌표가 아니라 방향입니다.
-    /// 좌표는 서버가 계산합니다. (GameLoop.ProcessInputs)
+    /// 좌표 · 총알 · 맞았는지는 전부 서버가 계산합니다. (GameLoop)
     /// </summary>
     public struct InputCommand
     {
-        public int      PlayerId;
-        public int      Seq;
-        public int      Dx;
-        public int      Dy;
-        public EndPoint From;      // 실제로 패킷이 날아온 주소
+        public InputKind Kind;
+        public int       PlayerId;
+        public int       Seq;       // HELLO 일 때는 UDP 토큰
+        public int       Dx;
+        public int       Dy;
+        public EndPoint  From;      // 실제로 패킷이 날아온 주소
     }
 
     /// <summary>
@@ -83,7 +93,7 @@ namespace AnimalFighterServer
         // ═══════════════════════════════════════
         private async Task ReceiveLoopAsync()
         {
-            byte[] buffer = new byte[1024];
+            byte[] buffer = new byte[2048];
             EndPoint from = new IPEndPoint(IPAddress.Any, 0);
 
             while (true)
@@ -110,22 +120,43 @@ namespace AnimalFighterServer
             }
         }
 
-        /// <summary>MOVE|플레이어ID|시퀀스|DX|DY</summary>
+        /// <summary>
+        /// MOVE|플레이어ID|시퀀스|DX|DY
+        /// FIRE|플레이어ID|시퀀스|DX|DY       [애니멀 파이터]
+        /// SKILL|플레이어ID|시퀀스|0|0        [애니멀 파이터]
+        /// HELLO|플레이어ID|토큰              [애니멀 파이터]
+        /// </summary>
         private void Enqueue(string msg, EndPoint from)
         {
             string[] parts = msg.Split('|');
-            if (parts.Length < 5) return;
-            if (parts[0] != UdpPacket.MOVE) return;
+            if (parts.Length < 3) return;
+
+            InputKind kind;
+            switch (parts[0])
+            {
+                case UdpPacket.MOVE:  kind = InputKind.Move;  break;
+                case UdpPacket.FIRE:  kind = InputKind.Fire;  break;
+                case UdpPacket.SKILL: kind = InputKind.Skill; break;
+                case UdpPacket.HELLO: kind = InputKind.Hello; break;
+                default: return;
+            }
 
             if (!int.TryParse(parts[1], out int playerId)) return;
             if (!int.TryParse(parts[2], out int seq))      return;
-            if (!int.TryParse(parts[3], out int dx))       return;
-            if (!int.TryParse(parts[4], out int dy))       return;
+
+            int dx = 0, dy = 0;
+            if (kind != InputKind.Hello)
+            {
+                if (parts.Length < 5) return;
+                if (!int.TryParse(parts[3], out dx)) return;
+                if (!int.TryParse(parts[4], out dy)) return;
+            }
 
             // 여기서는 아무것도 판단하지 않습니다.
             // 보낸 주소를 같이 담아서 틱 루프로 넘길 뿐입니다.
             Inputs.Enqueue(new InputCommand
             {
+                Kind     = kind,
                 PlayerId = playerId,
                 Seq      = seq,
                 Dx       = dx,

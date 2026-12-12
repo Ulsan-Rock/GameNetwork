@@ -170,72 +170,66 @@ namespace AnimalFighterServer
         }
 
         /// <summary>
-        /// [9주차] 판이 MySQL 에 저장된 뒤 — Redis 랭킹을 갱신하고, 본인에게 순위를 알려 줍니다
+        /// [9주차] 판 저장 뒤 Redis 랭킹 반영 + 참가자 각자에게 RANKING 패킷
         ///
-        /// ★ 순서가 중요합니다 : MySQL(원본) 먼저, Redis(사본) 나중
+        ///   ★ 순서 : MySQL 먼저, Redis 나중 (원본이 먼저 바뀌어야 합니다)
+        ///   ★ Redis 가 죽어 있어도 판은 이미 저장됐습니다. 여기서 예외를 밖으로 던지지 않습니다.
+        ///     던지면 재시도 루프가 "저장 실패" 로 착각해서 같은 판을 또 저장합니다.
         ///
-        ///   Redis 먼저 갱신했는데 MySQL 저장이 실패하면?
-        ///     → 랭킹에는 있는데 기록은 없는 점수가 생깁니다. 원본에 없는 사본.
-        ///   MySQL 먼저 저장했는데 Redis 갱신이 실패하면?
-        ///     → 랭킹이 잠깐 늦을 뿐, 다음에 다시 채우면 맞춰집니다.
-        ///
-        /// ★ Redis 가 실패해도 "저장 실패" 가 아닙니다
-        ///
-        ///   이 함수 안에서 예외를 다 잡습니다. 밖으로 새면 위의 재시도 루프의 catch 가 받아서
-        ///   "저장 실패" 로 착각합니다.
-        ///     · 지금 순서(ok = true 뒤에 호출) : 판은 저장됐는데 "[저장] N판 실패" 라는 틀린 로그
-        ///     · 이 호출을 ok = true 앞으로 옮기면 : 같은 판을 MySQL 에 세 번 저장 (실험으로 확인)
+        ///   RANKING 패킷 → 클라이언트 결과 화면의 "전체 랭킹 TOP 5 · 내 순위"
         /// </summary>
         private static async Task UpdateRankingAsync(MatchRecord m)
         {
-            if (!RedisCache.IsAvailable) return;
-
             try
             {
-                // ═══════════════════════════════════════
-                // [9주차 TODO 6 · 완성] 판 결과로 Redis 랭킹 갱신
-                //
-                //   참가자마다 (e.PlayerId == 0 인 손님은 건너뜀 — DB 에 없는 사람)
-                //     1. bool newBest = RankingCache.UpdateBestAsync(e.Nickname, e.Score)
-                //     2. int? rank = RankingCache.RankOfAsync(e.Nickname)
-                //     3. 접속 중이면 본인에게 알려 주기
-                //          GameServer.Instance.FindSessionByDbId(e.PlayerId)
-                //          ChatEchoPacket { Nickname = "랭킹", Message = "전체 3위 (최고 40점 · 새 기록!)" }
-                //   마지막에 서버 로그 : "[랭킹] 3판 반영 — 홍길동 2위 · 김철수 5위"
-                // ═══════════════════════════════════════
-                var log = new System.Text.StringBuilder();
+                string topText = "";
+                long total = 0;
+                bool fromRedis = RedisCache.IsAvailable;
 
+                if (fromRedis)
+                {
+                    foreach (MatchEntry e in m.Entries)
+                        await RankingCache.SetPointsAsync(e.Nickname, e.TotalPointsAfter);
+
+                    var top = await RankingCache.TopAsync(5);
+                    total   = await RankingCache.CountAsync();
+                    topText = string.Join("|", top.ConvertAll(t => $"{t.Rank},{t.Nickname},{t.Score}"));
+                }
+                else if (Db.IsAvailable)
+                {
+                    // Redis 가 없으면 MySQL 로 대신 (느리지만 됩니다)
+                    var top = await RankingRepository.TopAsync(5);
+                    topText = string.Join("|", top.ConvertAll(t => $"{top.IndexOf(t) + 1},{t.Nickname},{t.TotalPoints}"));
+                }
+
+                var log = new System.Text.StringBuilder();
                 foreach (MatchEntry e in m.Entries)
                 {
-                    if (e.PlayerId == 0) continue;
-
-                    bool newBest = await RankingCache.UpdateBestAsync(e.Nickname, e.Score);
-                    int? rank = await RankingCache.RankOfAsync(e.Nickname);
-                    double? best = await RedisCache.Db0.SortedSetScoreAsync(RankingCache.KEY, e.Nickname);
+                    int? rank = fromRedis ? await RankingCache.RankOfAsync(e.Nickname) : null;
 
                     if (log.Length > 0) log.Append(" · ");
-                    log.Append($"{e.Nickname} {rank}위{(newBest ? "(새 기록)" : "")}");
+                    log.Append($"{e.Nickname} {(rank?.ToString() ?? "-")}위({e.TotalPointsAfter}점)");
 
+                    // 접속 중이면 본인에게 알림 (접속 번호가 아니라 DB id 로 찾음)
                     ClientSession? s = GameServer.Instance.FindSessionByDbId(e.PlayerId);
                     if (s != null)
                     {
-                        _ = s.SendAsync(new ChatEchoPacket
+                        s.TotalPoints = e.TotalPointsAfter;
+                        _ = s.SendAsync(new RankingPacket
                         {
-                            Nickname = "랭킹",
-                            Message  = $"전체 {rank}위 (최고 {best}점{(newBest ? " · 새 기록!" : "")})",
+                            Top      = topText,
+                            MyRank   = rank ?? 0,
+                            MyPoints = e.TotalPointsAfter,
+                            Gained   = e.Points,
+                            Total    = (int)total,
                         });
                     }
                 }
 
-                Console.WriteLine($"[랭킹] {m.RoundNo}판 반영 — {log}");
-            }
-            catch (NotImplementedException ex)
-            {
-                Console.WriteLine($"[랭킹] {ex.Message} 가 비어 있습니다 — 랭킹은 갱신하지 않았습니다.");
+                Console.WriteLine($"[랭킹] {m.RoundNo}판 반영 ({(fromRedis ? "Redis" : "MySQL")}) — {log}");
             }
             catch (Exception ex)
             {
-                // Redis 가 죽어도 판은 MySQL 에 이미 저장됐습니다. 랭킹만 늦습니다.
                 Console.ForegroundColor = ConsoleColor.Yellow;
                 Console.WriteLine($"[랭킹] Redis 갱신 실패 (판은 저장됨) : {ex.Message}");
                 Console.ResetColor();

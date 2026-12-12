@@ -1,0 +1,405 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace BotClient
+{
+    /// <summary>
+    /// ═══════════════════════════════════════════════
+    ///  애니멀 파이터 봇 클라이언트
+    ///
+    ///  Unity 클라이언트와 똑같은 패킷으로 접속하는 콘솔 봇입니다.
+    ///    · 혼자서 시험할 때 상대가 되어 줍니다 (Unity 클라 1개 + 봇 1~3마리)
+    ///    · 서버를 여러 판 돌려서 DB 저장 · 랭킹 · 판 로그를 확인할 때 씁니다
+    ///
+    ///  실행
+    ///    BotClient                 봇 2마리
+    ///    BotClient 3               봇 3마리
+    ///    BotClient 1 --nick 봇     닉네임 앞부분 지정 (봇1, 봇2 …)
+    ///    BotClient 2 --rounds 3    3판 하고 종료
+    ///
+    ///  봇이 하는 일 : 가장 가까운 적에게 다가가고, 같은 줄(가로·세로·대각)에 서면 쏩니다.
+    ///  봇도 "의도" 만 보냅니다 — 맞았는지는 서버가 정합니다.
+    /// ═══════════════════════════════════════════════
+    /// </summary>
+    public static class Program
+    {
+        public static string ServerIp = "127.0.0.1";
+        public const int TCP_PORT = 7777;
+        public const int UDP_PORT = 7778;
+
+        public static int RoundsToPlay = 0;      // 0 = 계속
+        public static int RoundsSeen;
+        private static readonly object _printLock = new object();
+
+        public static async Task Main(string[] args)
+        {
+            Console.OutputEncoding = Encoding.UTF8;
+
+            int count = 2;
+            string prefix = "봇";
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i] == "--nick" && i + 1 < args.Length) prefix = args[++i];
+                else if (args[i] == "--rounds" && i + 1 < args.Length && int.TryParse(args[i + 1], out int r)) { RoundsToPlay = r; i++; }
+                else if (args[i] == "--ip" && i + 1 < args.Length) ServerIp = args[++i];
+                else if (int.TryParse(args[i], out int n) && n >= 1 && n <= 4) count = n;
+            }
+
+            Print(ConsoleColor.Cyan, $"[봇] {count}마리 접속 — 서버 {ServerIp}:{TCP_PORT} (종료 : Ctrl+C)");
+
+            var rng = new Random();
+            var bots = new List<Bot>();
+            for (int i = 0; i < count; i++)
+            {
+                var bot = new Bot($"{prefix}{rng.Next(10, 99)}{i + 1}", rng.Next(0, 4), i);
+                if (await bot.ConnectAsync()) bots.Add(bot);
+                await Task.Delay(200);
+            }
+
+            if (bots.Count == 0)
+            {
+                Print(ConsoleColor.Red, "[봇] 서버에 접속하지 못했습니다. AnimalFighterServer 가 켜져 있는지 확인하세요.");
+                return;
+            }
+
+            await Task.WhenAll(bots.Select(b => b.RunAsync()));
+        }
+
+        public static void Print(ConsoleColor color, string msg)
+        {
+            lock (_printLock)
+            {
+                Console.ForegroundColor = color;
+                Console.WriteLine(msg);
+                Console.ResetColor();
+            }
+        }
+    }
+
+    public class Bot
+    {
+        private static readonly string[] CharNames = { "토끼", "곰", "여우", "거북" };
+        private static readonly int[] StepTicks = { 3, 5, 4, 4 };     // GameRules 와 같은 값
+        private static readonly int[] FireMs    = { 500, 500, 300, 500 };
+
+        private readonly string _nickname;
+        private readonly int _character;
+        private readonly int _index;
+        private readonly Random _rng;
+
+        private Socket _tcp = null!;
+        private Socket _udp = null!;
+        private IPEndPoint _server = null!;
+        private readonly SemaphoreSlim _sendLock = new SemaphoreSlim(1, 1);
+
+        private int _playerId;
+        private int _token;
+        private int _seq;
+        private volatile bool _running = true;
+        private volatile bool _playing;
+
+        // 서버가 알려준 상태 (STATE)
+        private readonly object _stateLock = new object();
+        private Dictionary<int, (int x, int y, int hp, bool alive, bool inMatch)> _players = new();
+        private readonly HashSet<(int, int)> _holes = new();
+
+        public Bot(string nickname, int character, int index)
+        {
+            _nickname = nickname;
+            _character = character;
+            _index = index;
+            _rng = new Random(Environment.TickCount + index * 7919);
+        }
+
+        private void Log(ConsoleColor c, string msg) => Program.Print(c, $"[{_nickname}] {msg}");
+
+        public async Task<bool> ConnectAsync()
+        {
+            try
+            {
+                _tcp = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                await _tcp.ConnectAsync(Program.ServerIp, Program.TCP_PORT);
+
+                _udp = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                _udp.Bind(new IPEndPoint(IPAddress.Any, 0));
+                try { _udp.IOControl((IOControlCode)(-1744830452), new byte[] { 0, 0, 0, 0 }, null); } catch { }
+                _server = new IPEndPoint(IPAddress.Parse(Program.ServerIp), Program.UDP_PORT);
+
+                await SendTcpAsync(new { Type = 1, Nickname = _nickname, Character = _character });
+                Log(ConsoleColor.Gray, $"접속 ({CharNames[_character]})");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log(ConsoleColor.Red, $"접속 실패 : {ex.Message}");
+                return false;
+            }
+        }
+
+        public async Task RunAsync()
+        {
+            _ = TcpReceiveLoopAsync();
+            _ = UdpReceiveLoopAsync();
+            _ = HelloLoopAsync();
+            await BrainLoopAsync();
+        }
+
+        // ── TCP ──
+        private async Task SendTcpAsync(object packet)
+        {
+            byte[] body = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(packet));
+            byte[] full = new byte[4 + body.Length];
+            BitConverter.GetBytes(body.Length).CopyTo(full, 0);
+            body.CopyTo(full, 4);
+
+            await _sendLock.WaitAsync();
+            try { await _tcp.SendAsync(full, SocketFlags.None); }
+            finally { _sendLock.Release(); }
+        }
+
+        private async Task<byte[]?> ReadExactAsync(int n)
+        {
+            byte[] buf = new byte[n];
+            int got = 0;
+            while (got < n)
+            {
+                int r = await _tcp.ReceiveAsync(new ArraySegment<byte>(buf, got, n - got), SocketFlags.None);
+                if (r == 0) return null;
+                got += r;
+            }
+            return buf;
+        }
+
+        private async Task TcpReceiveLoopAsync()
+        {
+            try
+            {
+                while (_running)
+                {
+                    byte[]? head = await ReadExactAsync(4);
+                    if (head == null) break;
+                    int len = BitConverter.ToInt32(head, 0);
+                    if (len <= 0 || len > 65535) break;
+                    byte[]? body = await ReadExactAsync(len);
+                    if (body == null) break;
+                    await HandleTcpAsync(JObject.Parse(Encoding.UTF8.GetString(body)));
+                }
+            }
+            catch (Exception ex) { Log(ConsoleColor.Red, $"TCP 끊김 : {ex.Message}"); }
+            _running = false;
+            Log(ConsoleColor.DarkGray, "연결 종료");
+        }
+
+        private async Task HandleTcpAsync(JObject p)
+        {
+            int type = p.Value<int>("Type");
+            switch (type)
+            {
+                case 11: // WELCOME
+                    _playerId = p.Value<int>("PlayerId");
+                    _token    = p.Value<int>("UdpToken");
+                    Log(ConsoleColor.Green, p.Value<string>("Message") ?? "");
+                    await SendUdpAsync($"HELLO|{_playerId}|{_token}");
+                    await SendTcpAsync(new { Type = 4, Ready = 1 });
+                    break;
+
+                case 21: // 퇴장 · 거부
+                    if (_playerId == 0) Log(ConsoleColor.Yellow, p.Value<string>("Message") ?? "");
+                    break;
+
+                case 22: // LOBBY
+                    if (_index == 0)
+                    {
+                        int cd = p.Value<int>("Countdown");
+                        int auto = p.Value<int>("AutoStart");
+                        string msg = p.Value<string>("Message") ?? "";
+                        if (cd > 0) Log(ConsoleColor.Cyan, $"카운트다운 {cd} — 맵 {p.Value<string>("MapName")}");
+                        else if (msg.Length > 0) Log(ConsoleColor.Yellow, msg);
+                        else if (auto > 0 && auto % 5 == 0) Log(ConsoleColor.DarkCyan, $"대기실 — 자동 시작 {auto}초 전");
+                    }
+                    break;
+
+                case 40: // ROUND_START
+                    _playing = true;
+                    lock (_stateLock) _holes.Clear();
+                    if (_index == 0)
+                        Log(ConsoleColor.Cyan, $"── {p.Value<int>("RoundNo")}판 시작 · {p.Value<string>("MapName")} · {p.Value<int>("Seconds")}초 · 참가 {p.Value<string>("Players")}");
+                    break;
+
+                case 41: // ROUND_END
+                    _playing = false;
+                    if (_index == 0)
+                    {
+                        Log(ConsoleColor.Cyan, $"── {p.Value<int>("RoundNo")}판 끝");
+                        foreach (string row in (p.Value<string>("Board") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            string[] f = row.Split(',');
+                            if (f.Length >= 8)
+                                Log(ConsoleColor.White, $"   {f[0]}위 {f[2]}({CharNames[int.Parse(f[3])]}) {f[4]}킬 HP{f[5]} +{f[6]}점{(f[7] == "1" ? " 생존" : "")}");
+                        }
+                        Program.RoundsSeen++;
+                        if (Program.RoundsToPlay > 0 && Program.RoundsSeen >= Program.RoundsToPlay)
+                        {
+                            await Task.Delay(1500);   // 랭킹 패킷까지 받고
+                            Log(ConsoleColor.Cyan, $"{Program.RoundsSeen}판 끝 — 봇 종료");
+                            Environment.Exit(0);
+                        }
+                    }
+                    break;
+
+                case 42: // RANKING
+                    Log(ConsoleColor.Green, $"랭킹 {p.Value<int>("MyRank")}위 / {p.Value<int>("Total")}명 · 누적 {p.Value<int>("MyPoints")}점 (+{p.Value<int>("Gained")}) · TOP {p.Value<string>("Top")}");
+                    break;
+
+                case 32: // HIT
+                    if (p.Value<int>("VictimId") == _playerId)
+                    {
+                        string blocked = p.Value<string>("Blocked") ?? "";
+                        Log(ConsoleColor.DarkYellow, blocked.Length > 0
+                            ? $"{p.Value<string>("Attacker")} 의 공격을 {blocked}(으)로 막음"
+                            : $"{p.Value<string>("Attacker")} 에게 맞음 -{p.Value<int>("Damage")} (HP {p.Value<int>("Hp")}) [{p.Value<string>("Cause")}]");
+                    }
+                    break;
+
+                case 33: // KILL
+                    if (_index == 0)
+                        Log(ConsoleColor.Red, $"✖ {p.Value<string>("Victim")} 탈락 ← {p.Value<string>("Killer")} [{p.Value<string>("Cause")}] · 남은 {p.Value<int>("Alive")}명");
+                    break;
+
+                case 30: // TAKEN
+                    if (p.Value<int>("PlayerId") == _playerId)
+                        Log(ConsoleColor.Magenta, $"아이템 {new[] { "구급상자", "신발", "고추", "방패" }[Math.Clamp(p.Value<int>("ItemType"), 0, 3)]} 획득");
+                    break;
+
+                case 36: // MAP_EVENT
+                {
+                    string kind = p.Value<string>("Kind") ?? "";
+                    string cells = p.Value<string>("Cells") ?? "";
+                    lock (_stateLock)
+                    {
+                        if (kind == "snapshot") _holes.Clear();
+                        if (kind == "break" || kind == "snapshot")
+                            foreach (string c in cells.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                            {
+                                string[] xy = c.Split(':');
+                                _holes.Add((int.Parse(xy[0]), int.Parse(xy[1])));
+                            }
+                    }
+                    if (_index == 0 && kind == "zone")
+                        Log(ConsoleColor.DarkMagenta, $"자기장 축소 → ({p.Value<int>("X1")},{p.Value<int>("Y1")})~({p.Value<int>("X2")},{p.Value<int>("Y2")})");
+                    if (_index == 0 && kind == "break")
+                        Log(ConsoleColor.DarkMagenta, $"땅 붕괴 {cells.Split(';').Length}칸");
+                    break;
+                }
+            }
+        }
+
+        // ── UDP ──
+        private async Task SendUdpAsync(string msg)
+        {
+            try { await _udp.SendToAsync(Encoding.UTF8.GetBytes(msg), SocketFlags.None, _server); } catch { }
+        }
+
+        private async Task HelloLoopAsync()
+        {
+            while (_running)
+            {
+                await Task.Delay(2000);
+                if (_playerId != 0) await SendUdpAsync($"HELLO|{_playerId}|{_token}");
+            }
+        }
+
+        private async Task UdpReceiveLoopAsync()
+        {
+            byte[] buf = new byte[8192];
+            EndPoint from = new IPEndPoint(IPAddress.Any, 0);
+            while (_running)
+            {
+                try
+                {
+                    var r = await _udp.ReceiveFromAsync(new ArraySegment<byte>(buf), SocketFlags.None, from);
+                    string msg = Encoding.UTF8.GetString(buf, 0, r.ReceivedBytes);
+                    if (!msg.StartsWith("STATE|")) continue;
+
+                    var map = new Dictionary<int, (int, int, int, bool, bool)>();
+                    string[] parts = msg.Split('|');
+                    for (int i = 2; i < parts.Length; i++)
+                    {
+                        string[] f = parts[i].Split(',');
+                        if (f.Length < 8) continue;
+                        int flags = int.Parse(f[7]);
+                        map[int.Parse(f[0])] = (int.Parse(f[2]), int.Parse(f[3]), int.Parse(f[4]), (flags & 1) != 0, (flags & 32) != 0);
+                    }
+                    lock (_stateLock) _players = map;
+                }
+                catch (SocketException) { }
+                catch (Exception) { }
+            }
+        }
+
+        // ── 생각 ──
+        private async Task BrainLoopAsync()
+        {
+            long lastMove = 0, lastFire = 0, lastSkill = 0;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+
+            while (_running)
+            {
+                await Task.Delay(40);
+                if (_playerId == 0 || !_playing) continue;
+
+                Dictionary<int, (int x, int y, int hp, bool alive, bool inMatch)> players;
+                HashSet<(int, int)> holes;
+                lock (_stateLock) { players = _players; holes = new HashSet<(int, int)>(_holes); }
+
+                if (!players.TryGetValue(_playerId, out var me) || !me.alive || !me.inMatch) continue;
+
+                var enemies = players.Where(kv => kv.Key != _playerId && kv.Value.alive && kv.Value.inMatch)
+                                     .Select(kv => kv.Value).ToList();
+                if (enemies.Count == 0) continue;
+
+                var target = enemies.OrderBy(e => Math.Max(Math.Abs(e.x - me.x), Math.Abs(e.y - me.y))).First();
+                int dx = Math.Sign(target.x - me.x), dy = Math.Sign(target.y - me.y);
+                long now = clock.ElapsedMilliseconds;
+
+                // 같은 줄이면 쏘기
+                bool aligned = target.x == me.x || target.y == me.y || Math.Abs(target.x - me.x) == Math.Abs(target.y - me.y);
+                int dist = Math.Max(Math.Abs(target.x - me.x), Math.Abs(target.y - me.y));
+                if (aligned && dist <= 10 && now - lastFire >= FireMs[_character] + 20)
+                {
+                    lastFire = now;
+                    await SendUdpAsync($"FIRE|{_playerId}|{++_seq}|{dx}|{dy}");
+                }
+
+                // 가끔 스킬
+                if (now - lastSkill > 9000 && dist <= 3 && _rng.Next(100) < 30)
+                {
+                    lastSkill = now;
+                    await SendUdpAsync($"SKILL|{_playerId}|{++_seq}|0|0");
+                }
+
+                // 움직이기 — 너무 가까우면 옆으로, 아니면 다가가기 (가끔 무작위)
+                bool diag = dx != 0 && dy != 0;
+                int stepMs = (diag ? (StepTicks[_character] * 3 + 1) / 2 : StepTicks[_character]) * 33 + 10;
+                if (now - lastMove >= stepMs)
+                {
+                    int mx = dx, my = dy;
+                    if (dist <= 2 || _rng.Next(100) < 25) { mx = _rng.Next(-1, 2); my = _rng.Next(-1, 2); }
+                    if (mx == 0 && my == 0) mx = 1;
+                    if (holes.Contains((me.x + mx, me.y + my))) { mx = -mx; my = -my; }
+
+                    lastMove = now;
+                    await SendUdpAsync($"MOVE|{_playerId}|{++_seq}|{mx}|{my}");
+                }
+            }
+        }
+    }
+}
