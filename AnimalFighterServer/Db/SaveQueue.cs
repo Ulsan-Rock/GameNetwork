@@ -194,6 +194,9 @@ namespace AnimalFighterServer
                     var top = await RankingCache.TopAsync(5);
                     total   = await RankingCache.CountAsync();
                     topText = string.Join("|", top.ConvertAll(t => $"{t.Rank},{t.Nickname},{t.Score}"));
+
+                    long today = await StatsCache.CountMatchAsync();       // 오늘 판 수 (INCR)
+                    Console.WriteLine($"[통계] 오늘 {today}번째 판 (Redis af:stats:matches)");
                 }
                 else if (Db.IsAvailable)
                 {

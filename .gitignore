@@ -438,3 +438,7 @@ dbsettings.json
 !AnimalFighterClient/**/*.meta
 !AnimalFighterClient/Packages/
 !AnimalFighterClient/Packages/manifest.json
+
+# 제출 파일 만들 때 생기는 폴더
+submit/
+Run/

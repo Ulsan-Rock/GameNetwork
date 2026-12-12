@@ -65,8 +65,20 @@ namespace AnimalFighterServer
             //   Redis 가 없어도 서버는 뜹니다. 랭킹만 MySQL 에서 읽습니다.
             try
             {
-                if (await RedisCache.ConnectAsync())
-                    await RankingCache.EnsureFilledAsync("서버 시작");
+                // ★ 서버를 켤 때마다 MySQL(원본) 기준으로 Redis 랭킹을 다시 맞춥니다.
+                //   schema.sql 을 다시 실행해서 MySQL 이 초기화됐는데 Redis 에 옛 랭킹이 남아 있는 일을 막습니다.
+                if (await RedisCache.ConnectAsync() && Db.IsAvailable)
+                {
+                    try
+                    {
+                        int n = await RankingCache.RebuildAsync();
+                        Console.WriteLine($"[랭킹] MySQL 기준으로 Redis 랭킹을 맞췄습니다 ({n}명)");
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[랭킹] Redis 랭킹을 맞추지 못했습니다 : {ex.Message}");
+                    }
+                }
             }
             catch (NotImplementedException ex)
             {
@@ -336,7 +348,7 @@ namespace AnimalFighterServer
                 long total = await RankingCache.CountAsync();
                 sw.Stop();
 
-                Console.WriteLine($"  ── 랭킹 TOP 10 (Redis · {total}명 중 · {sw.Elapsed.TotalMilliseconds:0.0}ms) ──");
+                Console.WriteLine($"  ── 랭킹 TOP 10 (Redis · {total}명 중 · {sw.Elapsed.TotalMilliseconds:0.0}ms · 오늘 {await StatsCache.TodayAsync()}판) ──");
                 foreach (var e in top)
                     Console.WriteLine($"  {e.Rank,2}위  {e.Nickname,-10} {e.Score,5}점");
             }
