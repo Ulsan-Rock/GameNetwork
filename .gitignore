@@ -434,3 +434,7 @@ FodyWeavers.xsd
 .vs/
 # DB 비밀번호가 들어 있는 파일 — GitHub 에 올리지 않고 제출 압축 파일에만 넣습니다
 dbsettings.json
+# Unity 프로젝트에 꼭 필요한 파일은 올립니다 (위 Visual Studio 규칙의 예외)
+!AnimalFighterClient/**/*.meta
+!AnimalFighterClient/Packages/
+!AnimalFighterClient/Packages/manifest.json
