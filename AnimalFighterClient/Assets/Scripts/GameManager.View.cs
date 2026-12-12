@@ -6,7 +6,12 @@ namespace AnimalFighter
     /// <summary>
     /// 그리기 — 맵 · 캐릭터 · 총알 · 아이템 · 효과
     ///
-    /// 그림 파일 없이 전부 코드로 그립니다 (SpriteFactory 의 원 · 네모).
+    /// 도트 그래픽(Resources/PixelArt)으로 그립니다. 16픽셀 = 맵 한 칸.
+    ///   바닥 · 벽     맵마다 다름 (자기장 = 풀밭 · 총알 난사 = 돌바닥 · 땅 붕괴 = 흙)
+    ///   캐릭터        앞 · 뒤 · 옆 × 걷기 2프레임, 탈락하면 유령, 거북 껍질 스킬은 껍질 그림
+    ///   총알          캐릭터마다 다름 (당근 · 꿀 · 불꽃 · 물방울), 맵 총알은 보라 구슬
+    ///
+    /// 그림을 못 읽으면 예전처럼 원 · 네모로 그립니다 (PixelArt.Available).
     /// </summary>
     public partial class GameManager
     {
@@ -15,9 +20,12 @@ namespace AnimalFighter
         {
             public GameObject     Root;
             public SpriteRenderer Body;
-            public SpriteRenderer Ring;      // 나 = 노란 테두리 · 방패 = 파란 테두리
-            public SpriteRenderer Facing;    // 바라보는 방향 점
-            public TextMesh       Letter;    // 토 · 곰 · 여 · 거
+            public SpriteRenderer Shadow;    // 발밑 그림자
+            public SpriteRenderer Marker;    // 내 캐릭터 머리 위 ▼
+            public SpriteRenderer Bubble;    // 방패 보호막
+            public SpriteRenderer Ring;      // (도트가 없을 때) 나 = 노란 테두리
+            public SpriteRenderer Facing;    // (도트가 없을 때) 바라보는 방향 점
+            public TextMesh       Letter;    // (도트가 없을 때) 토 · 곰 · 여 · 거
             public TextMesh       Name;
             public Transform      HpFill;
             public SpriteRenderer HpFillSr;
@@ -27,6 +35,8 @@ namespace AnimalFighter
             public int            Character = -1;
             public bool           IsMe;
             public RemotePlayer   Last;
+            public int            GridX = int.MinValue, GridY = int.MinValue;
+            public float          MovedAt = -10f;
         }
 
         private class Fx
@@ -40,6 +50,8 @@ namespace AnimalFighter
         }
 
         private Transform _boardRoot;
+        private bool _pixel;                // 도트 그래픽을 쓰는 중인가
+        private string _theme = "";
         private readonly Dictionary<int, PlayerView> _views   = new Dictionary<int, PlayerView>();
         private readonly Dictionary<int, GameObject> _items   = new Dictionary<int, GameObject>();
         private readonly Dictionary<int, GameObject> _bullets = new Dictionary<int, GameObject>();
@@ -52,7 +64,17 @@ namespace AnimalFighter
         private readonly GameObject[,] _warnObjs = new GameObject[GameConfig.MAP_WIDTH, GameConfig.MAP_HEIGHT];
         private readonly GameObject[] _zoneStrips = new GameObject[4];
 
+        // 도트 맵
+        private readonly SpriteRenderer[,] _tiles = new SpriteRenderer[GameConfig.MAP_WIDTH, GameConfig.MAP_HEIGHT];
+        private readonly SpriteRenderer[,] _storm = new SpriteRenderer[GameConfig.MAP_WIDTH, GameConfig.MAP_HEIGHT];
+        private readonly List<SpriteRenderer> _walls = new List<SpriteRenderer>();
+
         private bool IsHole(int x, int y) => GameConfig.IsInside(x, y) && _holes[x, y];
+
+        // 그리는 순서 (작을수록 뒤)
+        private const int ORDER_TILE = -10, ORDER_HOLE = -8, ORDER_STORM = -6, ORDER_WARN = -5,
+                          ORDER_ITEM = 4, ORDER_SHADOW = 6, ORDER_BODY = 9, ORDER_BUBBLE = 11,
+                          ORDER_BULLET = 15, ORDER_HP = 18, ORDER_NAME = 20, ORDER_MARKER = 21;
 
         // ─────────────────────────────────────────
         // 카메라 · 맵
@@ -68,7 +90,7 @@ namespace AnimalFighter
             }
 
             cam.orthographic       = true;
-            cam.orthographicSize   = GameConfig.MAP_HEIGHT * 0.5f + 2.2f;
+            cam.orthographicSize   = GameConfig.MAP_HEIGHT * 0.5f + 2.4f;
             cam.transform.position = new Vector3(0, -0.3f, -10);
             cam.backgroundColor    = GameConfig.ColorBackground;
             cam.clearFlags         = CameraClearFlags.SolidColor;
@@ -77,23 +99,75 @@ namespace AnimalFighter
         private void BuildBoard()
         {
             _boardRoot = new GameObject("Board").transform;
+            _pixel = PixelArt.Available;
 
             GameObject bg = SpriteFactory.CreateSpriteObject("Background", SpriteFactory.Square,
-                GameConfig.ColorBoard, new Vector3(0, 0, 0), 1f, -10, _boardRoot);
+                GameConfig.ColorBoard, Vector3.zero, 1f, -20, _boardRoot);
             bg.transform.localScale = new Vector3(GameConfig.MAP_WIDTH + 0.3f, GameConfig.MAP_HEIGHT + 0.3f, 1f);
+
+            if (_pixel)
+            {
+                // 바닥 타일 + 자기장 칸 (처음엔 꺼 둠)
+                for (int y = 0; y < GameConfig.MAP_HEIGHT; y++)
+                    for (int x = 0; x < GameConfig.MAP_WIDTH; x++)
+                    {
+                        _tiles[x, y] = MakeSprite($"Tile_{x}_{y}", null, PlayerState.GridToWorld(x, y), ORDER_TILE, _boardRoot);
+                        _storm[x, y] = MakeSprite($"Storm_{x}_{y}", PixelArt.Get("tile_storm"), PlayerState.GridToWorld(x, y), ORDER_STORM, _boardRoot);
+                        _storm[x, y].enabled = false;
+                    }
+
+                // 테두리 벽 (맵 바깥 한 칸)
+                for (int x = -1; x <= GameConfig.MAP_WIDTH; x++)
+                    for (int y = -1; y <= GameConfig.MAP_HEIGHT; y++)
+                    {
+                        bool edge = x == -1 || y == -1 || x == GameConfig.MAP_WIDTH || y == GameConfig.MAP_HEIGHT;
+                        if (!edge) continue;
+                        _walls.Add(MakeSprite($"Wall_{x}_{y}", null, PlayerState.GridToWorld(x, y), ORDER_TILE, _boardRoot));
+                    }
+
+                ApplyTheme(0);
+            }
+            else
+            {
+                for (int y = 0; y < GameConfig.MAP_HEIGHT; y++)
+                    for (int x = 0; x < GameConfig.MAP_WIDTH; x++)
+                        SpriteFactory.CreateSpriteObject($"Grid_{x}_{y}", SpriteFactory.Circle,
+                            GameConfig.ColorGrid, PlayerState.GridToWorld(x, y), 0.12f, -15, _boardRoot);
+
+                for (int i = 0; i < 4; i++)
+                {
+                    _zoneStrips[i] = SpriteFactory.CreateSpriteObject($"Zone_{i}", SpriteFactory.Square,
+                        GameConfig.ColorZone, Vector3.zero, 1f, ORDER_STORM, _boardRoot);
+                    _zoneStrips[i].SetActive(false);
+                }
+            }
+        }
+
+        private static SpriteRenderer MakeSprite(string name, Sprite sprite, Vector3 pos, int order, Transform parent)
+        {
+            GameObject go = new GameObject(name);
+            if (parent != null) go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.sortingOrder = order;
+            return sr;
+        }
+
+        /// <summary>맵에 맞는 바닥 · 벽으로 바꾸기 (판 시작 · 대기실)</summary>
+        private void ApplyTheme(int mapKind)
+        {
+            if (!_pixel) return;
+            string theme = PixelArt.Theme(mapKind);
+            if (theme == _theme) return;
+            _theme = theme;
 
             for (int y = 0; y < GameConfig.MAP_HEIGHT; y++)
                 for (int x = 0; x < GameConfig.MAP_WIDTH; x++)
-                    SpriteFactory.CreateSpriteObject($"Grid_{x}_{y}", SpriteFactory.Circle,
-                        GameConfig.ColorGrid, PlayerState.GridToWorld(x, y), 0.12f, -5, _boardRoot);
+                    _tiles[x, y].sprite = PixelArt.Floor(theme, x, y);
 
-            // 자기장 바깥 띠 4개 (처음엔 크기 0)
-            for (int i = 0; i < 4; i++)
-            {
-                _zoneStrips[i] = SpriteFactory.CreateSpriteObject($"Zone_{i}", SpriteFactory.Square,
-                    GameConfig.ColorZone, Vector3.zero, 1f, -3, _boardRoot);
-                _zoneStrips[i].SetActive(false);
-            }
+            Sprite wall = PixelArt.Get($"wall_{theme}");
+            foreach (var w in _walls) w.sprite = wall;
         }
 
         // ─────────────────────────────────────────
@@ -101,21 +175,30 @@ namespace AnimalFighter
         // ─────────────────────────────────────────
         private void SetZone(int x1, int y1, int x2, int y2)
         {
-            float left   = x1 - (GameConfig.MAP_WIDTH  - 1) * 0.5f - 0.5f;   // 안전 구역 왼쪽 끝 (월드)
+            if (_pixel)
+            {
+                for (int x = 0; x < GameConfig.MAP_WIDTH; x++)
+                    for (int y = 0; y < GameConfig.MAP_HEIGHT; y++)
+                        _storm[x, y].enabled = x < x1 || x > x2 || y < y1 || y > y2;
+                return;
+            }
+
+            float left   = x1 - (GameConfig.MAP_WIDTH  - 1) * 0.5f - 0.5f;
             float right  = x2 - (GameConfig.MAP_WIDTH  - 1) * 0.5f + 0.5f;
             float bottom = y1 - (GameConfig.MAP_HEIGHT - 1) * 0.5f - 0.5f;
             float top    = y2 - (GameConfig.MAP_HEIGHT - 1) * 0.5f + 0.5f;
             float W = GameConfig.MAP_WIDTH * 0.5f, H = GameConfig.MAP_HEIGHT * 0.5f;
 
-            SetStrip(0, -W, left, -H, H);          // 왼쪽
-            SetStrip(1, right, W, -H, H);          // 오른쪽
-            SetStrip(2, left, right, -H, bottom);  // 아래
-            SetStrip(3, left, right, top, H);      // 위
+            SetStrip(0, -W, left, -H, H);
+            SetStrip(1, right, W, -H, H);
+            SetStrip(2, left, right, -H, bottom);
+            SetStrip(3, left, right, top, H);
         }
 
         private void SetStrip(int i, float x0, float x1, float y0, float y1)
         {
             GameObject g = _zoneStrips[i];
+            if (g == null) return;
             if (x1 - x0 < 0.01f || y1 - y0 < 0.01f) { g.SetActive(false); return; }
             g.SetActive(true);
             g.transform.position   = new Vector3((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, 0);
@@ -126,16 +209,32 @@ namespace AnimalFighter
         {
             if (!GameConfig.IsInside(x, y) || _holes[x, y]) return;
             _holes[x, y] = true;
-            _holeObjs[x, y] = SpriteFactory.CreateSpriteObject($"Hole_{x}_{y}", SpriteFactory.Square,
-                GameConfig.ColorHole, PlayerState.GridToWorld(x, y), 0.96f, -2, _boardRoot);
+
+            if (_pixel)
+                _holeObjs[x, y] = MakeSprite($"Hole_{x}_{y}", PixelArt.Get("tile_hole"), PlayerState.GridToWorld(x, y), ORDER_HOLE, _boardRoot).gameObject;
+            else
+                _holeObjs[x, y] = SpriteFactory.CreateSpriteObject($"Hole_{x}_{y}", SpriteFactory.Square,
+                    GameConfig.ColorHole, PlayerState.GridToWorld(x, y), 0.96f, ORDER_HOLE, _boardRoot);
+
+            // 무너지는 순간 먼지
+            Ring(PlayerState.GridToWorld(x, y), new Color(0.75f, 0.6f, 0.45f, 0.6f), 1.2f, 0.3f);
         }
 
         private void SetWarn(int x, int y, bool on)
         {
             if (!GameConfig.IsInside(x, y)) return;
             if (on && _warnObjs[x, y] == null)
-                _warnObjs[x, y] = SpriteFactory.CreateSpriteObject($"Warn_{x}_{y}", SpriteFactory.Square,
-                    GameConfig.ColorWarn, PlayerState.GridToWorld(x, y), 0.9f, -1, _boardRoot);
+            {
+                // 주황 칸 (깜빡임) + 금 간 그림
+                GameObject warn = SpriteFactory.CreateSpriteObject($"Warn_{x}_{y}", SpriteFactory.Square,
+                    GameConfig.ColorWarn, PlayerState.GridToWorld(x, y), 0.92f, ORDER_WARN, _boardRoot);
+                if (_pixel)
+                {
+                    SpriteRenderer crack = MakeSprite("Crack", PixelArt.Get("tile_crack"), PlayerState.GridToWorld(x, y), ORDER_WARN + 1, warn.transform);
+                    crack.transform.localScale = Vector3.one / 0.92f;
+                }
+                _warnObjs[x, y] = warn;
+            }
             else if (!on && _warnObjs[x, y] != null)
             {
                 Destroy(_warnObjs[x, y]);
@@ -168,38 +267,49 @@ namespace AnimalFighter
             v.Root = new GameObject($"Player_{p.PlayerId}");
             v.Root.transform.position = pos;
             v.Target = pos;
+            Transform t = v.Root.transform;
 
-            v.Ring = SpriteFactory.CreateSpriteObject("Ring", SpriteFactory.Circle,
-                v.IsMe ? GameConfig.ColorMe : new Color(0, 0, 0, 0.45f), Vector3.zero, 0.98f, 8, v.Root.transform)
-                .GetComponent<SpriteRenderer>();
-            v.Ring.transform.localPosition = Vector3.zero;
+            if (_pixel)
+            {
+                v.Shadow = MakeSprite("Shadow", PixelArt.Get("shadow"), pos, ORDER_SHADOW, t);
+                v.Body   = MakeSprite("Body", PixelArt.Character(p.Character, 0, -1, 0, out _), pos, ORDER_BODY, t);
+                v.Bubble = MakeSprite("Bubble", PixelArt.Get("bubble"), pos, ORDER_BUBBLE, t);
+                v.Bubble.transform.localScale = Vector3.one * 1.1f;
+                v.Bubble.enabled = false;
+                if (v.IsMe)
+                {
+                    v.Marker = MakeSprite("Marker", PixelArt.Get("marker"), pos + new Vector3(0, 1.25f, 0), ORDER_MARKER, t);
+                }
+            }
+            else
+            {
+                v.Ring = SpriteFactory.CreateSpriteObject("Ring", SpriteFactory.Circle,
+                    v.IsMe ? GameConfig.ColorMe : new Color(0, 0, 0, 0.45f), pos, 0.98f, 8, t).GetComponent<SpriteRenderer>();
+                v.Body = SpriteFactory.CreateSpriteObject("Body", SpriteFactory.Circle,
+                    Color.white, pos, 0.82f, ORDER_BODY, t).GetComponent<SpriteRenderer>();
+                v.Facing = SpriteFactory.CreateSpriteObject("Facing", SpriteFactory.Circle,
+                    new Color(0.1f, 0.1f, 0.1f, 0.85f), pos, 0.2f, 11, t).GetComponent<SpriteRenderer>();
+                v.Letter = MakeText(t, "Letter", "", 56, 0.075f, new Color(0.12f, 0.1f, 0.1f), 12);
+                v.Letter.transform.localPosition = new Vector3(0, -0.02f, 0);
+            }
 
-            v.Body = SpriteFactory.CreateSpriteObject("Body", SpriteFactory.Circle,
-                Color.white, Vector3.zero, 0.82f, 9, v.Root.transform).GetComponent<SpriteRenderer>();
-            v.Body.transform.localPosition = Vector3.zero;
-
-            v.Facing = SpriteFactory.CreateSpriteObject("Facing", SpriteFactory.Circle,
-                new Color(0.1f, 0.1f, 0.1f, 0.85f), Vector3.zero, 0.2f, 11, v.Root.transform).GetComponent<SpriteRenderer>();
-
-            v.Letter = MakeText(v.Root.transform, "Letter", "", 56, 0.075f, new Color(0.12f, 0.1f, 0.1f), 12);
-            v.Letter.transform.localPosition = new Vector3(0, -0.02f, 0);
-
-            v.Name = MakeText(v.Root.transform, "Name", p.Nickname, 44, 0.065f,
-                v.IsMe ? GameConfig.ColorMe : new Color(0.92f, 0.94f, 1f), 20);
-            v.Name.transform.localPosition = new Vector3(0, 0.88f, 0);
+            v.Name = MakeText(t, "Name", p.Nickname, 44, 0.065f,
+                v.IsMe ? GameConfig.ColorMe : new Color(0.95f, 0.96f, 1f), ORDER_NAME);
+            v.Name.transform.localPosition = new Vector3(0, 0.95f, 0);
 
             v.HpBack = SpriteFactory.CreateSpriteObject("HpBack", SpriteFactory.Square,
-                new Color(0, 0, 0, 0.7f), Vector3.zero, 1f, 18, v.Root.transform);
-            v.HpBack.transform.localPosition = new Vector3(0, 0.6f, 0);
+                new Color(0, 0, 0, 0.7f), pos, 1f, ORDER_HP, t);
+            v.HpBack.transform.localPosition = new Vector3(0, 0.66f, 0);
             v.HpBack.transform.localScale = new Vector3(0.9f, 0.13f, 1);
 
             GameObject fill = SpriteFactory.CreateSpriteObject("HpFill", SpriteFactory.Square,
-                new Color(0.3f, 0.9f, 0.4f), Vector3.zero, 1f, 19, v.Root.transform);
+                new Color(0.3f, 0.9f, 0.4f), pos, 1f, ORDER_HP + 1, t);
             v.HpFill = fill.transform;
             v.HpFillSr = fill.GetComponent<SpriteRenderer>();
-            v.HpFill.localPosition = new Vector3(0, 0.6f, 0);
+            v.HpFill.localPosition = new Vector3(0, 0.66f, 0);
             v.HpFill.localScale = new Vector3(0.86f, 0.09f, 1);
 
+            v.GridX = p.X; v.GridY = p.Y;
             _views[p.PlayerId] = v;
             return v;
         }
@@ -224,32 +334,19 @@ namespace AnimalFighter
         private void ApplyPlayerVisual(PlayerView v, RemotePlayer p)
         {
             v.Last = p;
-            if (v.Character != p.Character)
-            {
-                v.Character = p.Character;
-                v.Letter.text = GameConfig.CharLetters[Mathf.Clamp(p.Character, 0, 3)];
-            }
-            if (v.Name.text != p.Nickname) v.Name.text = p.Nickname;
+            v.Character = p.Character;
 
-            bool alive = p.Alive;
+            // 걸었는지 — 칸이 바뀌면 걷는 그림을 잠깐 보여 줌
+            int gx = v.IsMe ? _me.X : p.X, gy = v.IsMe ? _me.Y : p.Y;
+            if (gx != v.GridX || gy != v.GridY) { v.GridX = gx; v.GridY = gy; v.MovedAt = Time.time; }
+
+            bool alive  = p.Alive;
             bool shield = (p.Flags & GameConfig.FLAG_SHIELD) != 0;
             bool inv    = (p.Flags & GameConfig.FLAG_INVINCIBLE) != 0;
-            bool power  = (p.Flags & GameConfig.FLAG_POWER) != 0;
             bool ready  = (p.Flags & GameConfig.FLAG_READY) != 0;
 
-            Color body = GameConfig.CharColors[Mathf.Clamp(p.Character, 0, 3)];
-            if (!alive) body = new Color(0.45f, 0.45f, 0.5f, 0.45f);
-            else if (inv) body = Color.Lerp(body, new Color(0.6f, 0.6f, 0.65f), 0.6f);
-            v.Body.color = body;
-            v.Letter.color = alive ? new Color(0.12f, 0.1f, 0.1f) : new Color(1f, 1f, 1f, 0.5f);
-            if (!alive) v.Letter.text = "×";
-            else v.Letter.text = GameConfig.CharLetters[Mathf.Clamp(p.Character, 0, 3)];
-
-            Color ring = v.IsMe ? GameConfig.ColorMe : new Color(0, 0, 0, 0.45f);
-            if (shield) ring = new Color(0.45f, 0.65f, 1f);
-            if (power)  ring = new Color(1f, 0.35f, 0.15f);
-            v.Ring.color = alive ? ring : new Color(0, 0, 0, 0.2f);
-            v.Ring.transform.localScale = Vector3.one * (shield || power ? 1.08f : 0.98f);
+            if (_pixel) ApplyPixelBody(v, p, alive, shield, inv);
+            else        ApplyShapeBody(v, p, alive, shield, inv);
 
             // HP 바 — 대기실(참가 전)에는 숨김
             bool showHp = alive && (p.InMatch || _phase == ClientPhase.Playing || _phase == ClientPhase.Result);
@@ -257,21 +354,74 @@ namespace AnimalFighter
             v.HpFill.gameObject.SetActive(showHp);
             float ratio = p.MaxHp > 0 ? Mathf.Clamp01((float)p.Hp / p.MaxHp) : 0f;
             v.HpFill.localScale = new Vector3(0.86f * ratio, 0.09f, 1);
-            v.HpFill.localPosition = new Vector3(-0.43f * (1f - ratio), 0.6f, 0);
+            v.HpFill.localPosition = new Vector3(-0.43f * (1f - ratio), 0.66f, 0);
             v.HpFillSr.color = ratio > 0.5f ? new Color(0.3f, 0.9f, 0.4f) : ratio > 0.25f ? new Color(1f, 0.8f, 0.2f) : new Color(1f, 0.3f, 0.3f);
 
-            // 대기실에서는 이름 뒤에 준비 표시
+            // 이름 (대기실에서는 준비 표시)
             string label = p.Nickname;
             if (!p.InMatch && (_phase == ClientPhase.Lobby || _phase == ClientPhase.Countdown)) label += ready ? " [준비]" : "";
             if (v.Name.text != label) v.Name.text = label;
+            Color nameColor = v.IsMe ? GameConfig.ColorMe : new Color(0.95f, 0.96f, 1f);
+            if (!alive) nameColor.a = 0.5f;
+            v.Name.color = nameColor;
+        }
 
-            // 방향 점 (내 캐릭터는 예측한 방향)
+        private void ApplyPixelBody(PlayerView v, RemotePlayer p, bool alive, bool shield, bool inv)
+        {
+            int fdx = v.IsMe ? _me.FacingDx : p.FacingDx;
+            int fdy = v.IsMe ? _me.FacingDy : p.FacingDy;
+            bool walking = Time.time - v.MovedAt < 0.25f;
+            int frame = walking ? (int)(Time.time * 8f) & 1 : 0;
+
+            Sprite sprite;
+            bool flip = false;
+            if (!alive)     sprite = PixelArt.Get("char_ghost");
+            else if (inv)   sprite = PixelArt.Get("char_turtle_shell");
+            else            sprite = PixelArt.Character(p.Character, fdx, fdy, frame, out flip);
+
+            if (sprite != null) v.Body.sprite = sprite;
+            v.Body.flipX = flip;
+            v.Shadow.enabled = alive;
+            v.Bubble.enabled = alive && shield;
+            if (v.Marker != null) v.Marker.enabled = alive;
+        }
+
+        private void ApplyShapeBody(PlayerView v, RemotePlayer p, bool alive, bool shield, bool inv)
+        {
+            bool power = (p.Flags & GameConfig.FLAG_POWER) != 0;
+
+            Color body = GameConfig.CharColors[Mathf.Clamp(p.Character, 0, 3)];
+            if (!alive) body = new Color(0.45f, 0.45f, 0.5f, 0.45f);
+            else if (inv) body = Color.Lerp(body, new Color(0.6f, 0.6f, 0.65f), 0.6f);
+            v.Body.color = body;
+            v.Letter.text = alive ? GameConfig.CharLetters[Mathf.Clamp(p.Character, 0, 3)] : "×";
+            v.Letter.color = alive ? new Color(0.12f, 0.1f, 0.1f) : new Color(1f, 1f, 1f, 0.5f);
+
+            Color ring = v.IsMe ? GameConfig.ColorMe : new Color(0, 0, 0, 0.45f);
+            if (shield) ring = new Color(0.45f, 0.65f, 1f);
+            if (power)  ring = new Color(1f, 0.35f, 0.15f);
+            v.Ring.color = alive ? ring : new Color(0, 0, 0, 0.2f);
+
             int fdx = v.IsMe ? _me.FacingDx : p.FacingDx;
             int fdy = v.IsMe ? _me.FacingDy : p.FacingDy;
             Vector3 dir = new Vector3(fdx, fdy, 0);
             if (dir.sqrMagnitude < 0.01f) dir = Vector3.right;
             v.Facing.transform.localPosition = dir.normalized * 0.38f;
             v.Facing.enabled = alive;
+        }
+
+        /// <summary>캐릭터 색 — 맞으면 잠깐 빨갛게, 고추 버프면 붉게 깜빡</summary>
+        private Color BodyTint(PlayerView v)
+        {
+            if (v.Last == null) return Color.white;
+            if (!v.Last.Alive) return new Color(1f, 1f, 1f, 0.7f);
+            if (v.FlashTime > 0f) return new Color(1f, 0.35f, 0.35f);
+            if ((v.Last.Flags & GameConfig.FLAG_POWER) != 0)
+            {
+                float k = 0.5f + 0.5f * Mathf.Sin(Time.time * 12f);
+                return Color.Lerp(Color.white, new Color(1f, 0.55f, 0.45f), k);
+            }
+            return Color.white;
         }
 
         private void DrawLocalPlayer()
@@ -309,10 +459,26 @@ namespace AnimalFighter
 
                 if (_bullets.ContainsKey(b.BulletId)) continue;
 
-                Color c = b.OwnerId == 0 ? GameConfig.ColorBulletEnv
-                        : b.OwnerId == _myPlayerId ? GameConfig.ColorBulletMine : GameConfig.ColorBullet;
-                _bullets[b.BulletId] = SpriteFactory.CreateSpriteObject($"Bullet_{b.BulletId}", SpriteFactory.Circle,
-                    c, pos, 0.28f, 15, null);
+                GameObject go;
+                if (_pixel)
+                {
+                    int ownerChar = -1;
+                    if (b.OwnerId != 0 && _views.TryGetValue(b.OwnerId, out PlayerView owner)) ownerChar = owner.Character;
+                    if (b.OwnerId == _myPlayerId) ownerChar = _me.Character;
+
+                    SpriteRenderer sr = MakeSprite($"Bullet_{b.BulletId}", PixelArt.Projectile(ownerChar), pos, ORDER_BULLET, null);
+                    go = sr.gameObject;
+                    go.transform.localScale = Vector3.one * 1.15f;
+                    if (b.Dx != 0 || b.Dy != 0)
+                        go.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(b.Dy, b.Dx) * Mathf.Rad2Deg);
+                }
+                else
+                {
+                    Color c = b.OwnerId == 0 ? GameConfig.ColorBulletEnv
+                            : b.OwnerId == _myPlayerId ? GameConfig.ColorBulletMine : GameConfig.ColorBullet;
+                    go = SpriteFactory.CreateSpriteObject($"Bullet_{b.BulletId}", SpriteFactory.Circle, c, pos, 0.28f, ORDER_BULLET, null);
+                }
+                _bullets[b.BulletId] = go;
             }
 
             var gone = new List<int>();
@@ -341,10 +507,19 @@ namespace AnimalFighter
                 if (_items.ContainsKey(it.ItemId)) continue;
 
                 Vector3 pos = PlayerState.GridToWorld(it.X, it.Y);
-                GameObject go = SpriteFactory.CreateSpriteObject($"Item_{it.ItemId}", SpriteFactory.Square,
-                    ItemState.ColorOf(it.Kind), pos, 0.55f, 5, null);
-                TextMesh tm = MakeText(go.transform, "Letter", ItemState.LetterOf(it.Kind), 48, 0.11f, Color.white, 6);
-                tm.transform.localPosition = Vector3.zero;
+                GameObject go;
+                if (_pixel)
+                {
+                    go = MakeSprite($"Item_{it.ItemId}", PixelArt.Item(it.Kind), pos, ORDER_ITEM, null).gameObject;
+                    go.transform.localScale = Vector3.one * 0.85f;
+                }
+                else
+                {
+                    go = SpriteFactory.CreateSpriteObject($"Item_{it.ItemId}", SpriteFactory.Square,
+                        ItemState.ColorOf(it.Kind), pos, 0.55f, ORDER_ITEM, null);
+                    TextMesh tm = MakeText(go.transform, "Letter", ItemState.LetterOf(it.Kind), 48, 0.11f, Color.white, ORDER_ITEM + 1);
+                    tm.transform.localPosition = Vector3.zero;
+                }
                 _items[it.ItemId] = go;
             }
 
@@ -367,6 +542,7 @@ namespace AnimalFighter
             ClearMapState();
             foreach (var f in _fx) if (f.Go != null) Destroy(f.Go);
             _fx.Clear();
+            ApplyTheme(0);
         }
 
         // ─────────────────────────────────────────
@@ -375,7 +551,7 @@ namespace AnimalFighter
         private void FloatText(Vector3 pos, string text, Color color)
         {
             GameObject go = new GameObject("FloatText");
-            go.transform.position = pos + new Vector3(0, 0.9f, 0);
+            go.transform.position = pos + new Vector3(0, 1.1f, 0);
             TextMesh tm = MakeText(go.transform, "T", text, 48, 0.07f, color, 30);
             _fx.Add(new Fx { Go = go, Life = 0.9f, MaxLife = 0.9f, Velocity = new Vector3(0, 1.2f, 0), Text = tm });
         }
@@ -393,7 +569,7 @@ namespace AnimalFighter
                 case 0: Ring(pos, new Color(1f, 0.85f, 0.95f, 0.6f), 1.4f, 0.35f); break;   // 깡총
                 case 1: Ring(pos, new Color(1f, 0.55f, 0.25f, 0.45f), 3.2f, 0.45f); break;  // 포효 — 주변 8칸
                 case 2: Ring(pos, new Color(1f, 0.6f, 0.2f, 0.5f), 1.2f, 0.25f); break;     // 부채꼴
-                case 3: Ring(pos, new Color(0.7f, 0.75f, 0.8f, 0.6f), 1.3f, 2.0f); break;   // 껍질
+                case 3: Ring(pos, new Color(0.7f, 0.75f, 0.8f, 0.6f), 1.3f, 0.6f); break;   // 껍질
             }
         }
 
@@ -403,20 +579,35 @@ namespace AnimalFighter
             Ring(pos, new Color(1f, 0.95f, 0.5f, 0.7f), 0.6f, 0.08f);
         }
 
-        /// <summary>매 프레임 — 보간 · 효과 · 경고 깜빡임</summary>
+        /// <summary>매 프레임 — 보간 · 걷는 그림 · 깜빡임 · 효과</summary>
         private void UpdateView()
         {
-            // 다른 사람은 보간 (5주차) — 초당 30번 오는 위치 사이를 부드럽게
             foreach (var kv in _views)
             {
                 PlayerView v = kv.Value;
                 if (v.Root == null) continue;
+
+                // 다른 사람은 보간 (5주차) — 초당 30번 오는 위치 사이를 부드럽게
                 if (!v.IsMe)
                     v.Root.transform.position = Vector3.Lerp(v.Root.transform.position, v.Target, Time.deltaTime * 14f);
 
-                if (v.FlashTime > 0f)
+                if (v.FlashTime > 0f) v.FlashTime -= Time.deltaTime;
+
+                if (_pixel)
                 {
-                    v.FlashTime -= Time.deltaTime;
+                    if (v.Last != null) ApplyPixelBody(v, v.Last, v.Last.Alive,
+                        (v.Last.Flags & GameConfig.FLAG_SHIELD) != 0, (v.Last.Flags & GameConfig.FLAG_INVINCIBLE) != 0);
+                    v.Body.color = BodyTint(v);
+
+                    // 걸을 때 살짝 통통 · 내 표시는 위아래로
+                    bool walking = Time.time - v.MovedAt < 0.25f;
+                    float bob = walking ? Mathf.Abs(Mathf.Sin(Time.time * 16f)) * 0.06f : 0f;
+                    v.Body.transform.localPosition = new Vector3(0, bob, 0);
+                    if (v.Marker != null)
+                        v.Marker.transform.localPosition = new Vector3(0, 1.3f + Mathf.Sin(Time.time * 4f) * 0.06f, 0);
+                }
+                else if (v.FlashTime > 0f)
+                {
                     v.Body.color = Color.white;
                 }
                 else if (v.Last != null && v.Last.Alive && (v.Last.Flags & GameConfig.FLAG_INVINCIBLE) == 0)
@@ -432,8 +623,14 @@ namespace AnimalFighter
                     kv.Value.transform.position = Vector3.Lerp(kv.Value.transform.position, t, Time.deltaTime * 22f);
             }
 
+            // 아이템은 둥실둥실
+            if (_pixel)
+                foreach (var kv in _items)
+                    if (kv.Value != null)
+                        kv.Value.transform.localScale = Vector3.one * (0.85f + Mathf.Sin(Time.time * 3f + kv.Key) * 0.04f);
+
             // 붕괴 경고 깜빡임
-            float a = 0.35f + 0.4f * Mathf.Abs(Mathf.Sin(Time.time * 10f));
+            float a = 0.25f + 0.45f * Mathf.Abs(Mathf.Sin(Time.time * 10f));
             for (int x = 0; x < GameConfig.MAP_WIDTH; x++)
                 for (int y = 0; y < GameConfig.MAP_HEIGHT; y++)
                     if (_warnObjs[x, y] != null)

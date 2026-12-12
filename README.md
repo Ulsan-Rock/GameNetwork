@@ -72,6 +72,15 @@
 | 총알 난사 | 1.5초마다 테두리에서 주인 없는 보라색 총알 (피해 10). 30초부터는 0.75초마다 |
 | 땅 붕괴 | 10초부터 2초마다 바닥 3칸이 1초 깜빡인 뒤 구멍이 됨. 구멍 위에 있으면 낙사, 구멍으로는 못 감 |
 
+### 도트 그래픽
+
+캐릭터 · 맵 · 아이템 · 총알을 16×16 도트로 한 점씩 찍어 만들었습니다 (`tools/pixelart/make_pixelart.py` → `AnimalFighterClient/Assets/Resources/PixelArt/`).
+캐릭터는 앞 · 뒤 · 옆 3방향 × 걷기 2프레임이고, 탈락하면 유령, 거북 스킬을 쓰면 껍질 그림으로 바뀝니다. 바닥은 맵마다 다릅니다 (자기장 = 풀밭 · 총알 난사 = 돌바닥 · 땅 붕괴 = 흙).
+
+![도트 그래픽 모음](docs/pixelart_preview.png)
+
+![도트 그래픽 예시 장면](docs/pixelart_scene.png)
+
 ### 조작
 
 | 키 | 동작 |
@@ -192,8 +201,11 @@ AnimalFighter.sln
 │  ├─ Cache/                   Redis (연결 · 랭킹 · 오늘 판 수)
 │  ├─ Mongo/                   MongoDB (연결 · 판 로그 문서 · 저장소)
 │  └─ dbsettings.sample.json   DB 접속 설정 예시
-├─ AnimalFighterClient/        Unity 6 클라이언트 (그림 파일 없이 전부 코드로 그림)
-│  └─ Assets/Scripts/
+├─ AnimalFighterClient/        Unity 6 클라이언트 (도트 그래픽)
+│  └─ Assets/
+│     ├─ Resources/PixelArt/   도트 그래픽 PNG (캐릭터 · 타일 · 아이템 · 총알)
+│     └─ Scripts/
+│     ├─ PixelArt.cs           도트 그래픽 불러오기
 │     ├─ GameManager.cs        시작 · 입력 · 예측
 │     ├─ GameManager.Net.cs    서버 패킷 처리
 │     ├─ GameManager.View.cs   맵 · 캐릭터 · 총알 · 아이템 · 효과
@@ -206,7 +218,8 @@ AnimalFighter.sln
 ├─ sql/schema.sql              MySQL 테이블 만드는 SQL
 ├─ run_server.bat · run_two_clients.bat · run_bots.bat · run_cheat.bat
 ├─ tools/make_submission.ps1   제출 압축 파일 만들기
-└─ prompts.md                  AI 사용 프롬프트
+├─ tools/pixelart/             도트 그래픽을 만드는 스크립트 (Python + Pillow)
+└─ docs/                       README 그림
 ```
 
 `4주차_실습자료_학생용` · `5주차_실습자료_학생용` 은 학기 중에 올린 주차 실습 기록입니다 (기말 프로젝트와 별개).
@@ -253,7 +266,7 @@ AnimalFighter.sln
 
 서버 → 클라 (초당 30번)
   STATE|ack|id,닉,x,y,hp,maxHp,캐릭터,상태,방향x,방향y|...
-  BULLETS|id,x,y,쏜사람|...
+  BULLETS|id,x,y,쏜사람,방향x,방향y|...
   ITEMS|id,x,y,종류|...
 ```
 
@@ -381,7 +394,7 @@ powershell -ExecutionPolicy Bypass -File tools\make_submission.ps1 -StudentId �
 
 ## 9. AI 사용
 
-AI 를 사용했습니다. 사용한 프롬프트는 [`prompts.md`](prompts.md) 에 모두 적었습니다.
+AI 를 사용했습니다. 사용한 프롬프트는 제출 압축 파일에 `prompts.md` 로 함께 냅니다.
 
 ---
 

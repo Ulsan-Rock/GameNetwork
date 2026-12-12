@@ -867,7 +867,7 @@ namespace AnimalFighterServer
         // 7. 알리기 (UDP, 초당 30번)
         //
         //   STATE|AckSeq|id,닉,x,y,hp,maxHp,캐릭터,상태,방향x,방향y|...
-        //   BULLETS|id,x,y,쏜사람|...
+        //   BULLETS|id,x,y,쏜사람,방향x,방향y|...
         //   ITEMS|id,x,y,종류|...
         //
         //   전투 중에는 참가자만, 그 외에는 대기실 사람 전부를 보냅니다.
@@ -901,7 +901,7 @@ namespace AnimalFighterServer
 
             var bullets = new StringBuilder(UdpPacket.BULLETS);
             foreach (var b in _bullets)
-                bullets.Append($"|{b.Id},{b.X},{b.Y},{b.OwnerId}");
+                bullets.Append($"|{b.Id},{b.X},{b.Y},{b.OwnerId},{b.Dx},{b.Dy}");
 
             var items = new StringBuilder(UdpPacket.ITEMS);
             foreach (var it in _items.Values)

@@ -18,7 +18,8 @@ namespace AnimalFighter
 
         // HUD (왼쪽 아래)
         private Text  _hudName, _hudHp, _hudSkill, _hudBuff, _predictText;
-        private Image _hudHpBar, _hudSkillBar;
+        private Image _hudHpBar, _hudSkillBar, _hudPortrait;
+        private int   _hudPortraitChar = -1;
         private readonly float[] _buffUntil = new float[4];
 
         // 오른쪽
@@ -83,6 +84,11 @@ namespace AnimalFighter
             // ── HUD (왼쪽 아래) ──
             Image hud = UIBuilder.CreatePanel(root, "Hud", new Color(0.05f, 0.06f, 0.12f, 0.82f),
                 new Vector2(0, 0), new Vector2(0, 0), new Vector2(0, 0), new Vector2(16, 40), new Vector2(330, 112));
+            _hudPortrait = UIBuilder.CreatePanel(hud.transform, "Portrait", Color.white,
+                new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-6, -4), new Vector2(40, 40));
+            _hudPortrait.preserveAspect = true;
+            _hudPortrait.raycastTarget = false;
+            _hudPortrait.enabled = false;
             _hudName = UIBuilder.CreateText(hud.transform, "Name", "", 20, Color.white,
                 new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(12, -6), new Vector2(310, 26),
                 TextAnchor.MiddleLeft, FontStyle.Bold);
@@ -146,8 +152,11 @@ namespace AnimalFighter
             Image card = UIBuilder.CreatePanel(parent, $"Card{i}", new Color(0.12f, 0.14f, 0.24f, 1f),
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), pos, new Vector2(160, 118));
 
-            Image dot = UIBuilder.CreatePanel(card.transform, "Color", GameConfig.CharColors[i],
-                new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(10, -10), new Vector2(26, 26));
+            // 도트 그림이 있으면 얼굴, 없으면 색 점
+            Sprite face = PixelArt.Available ? PixelArt.Portrait(i) : null;
+            Image dot = UIBuilder.CreatePanel(card.transform, "Face", face != null ? Color.white : GameConfig.CharColors[i],
+                new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(6, -4), face != null ? new Vector2(36, 36) : new Vector2(26, 26));
+            if (face != null) { dot.sprite = face; dot.preserveAspect = true; }
             dot.raycastTarget = false;
 
             UIBuilder.CreateText(card.transform, "Name", $"{i + 1}  {GameConfig.CharNames[i]}", 20, Color.white,
@@ -535,6 +544,12 @@ namespace AnimalFighter
             // HUD
             int ch = Mathf.Clamp(_phase == ClientPhase.Login ? _selectedChar : _me.Character, 0, 3);
             _hudName.text = $"{GameConfig.CharNames[ch]} · {Escape(_nickname)}";
+            if (ch != _hudPortraitChar && PixelArt.Available)
+            {
+                _hudPortraitChar = ch;
+                _hudPortrait.sprite = PixelArt.Portrait(ch);
+                _hudPortrait.enabled = _hudPortrait.sprite != null;
+            }
 
             bool playing = _phase == ClientPhase.Playing && _inMatch;
             int hp = playing ? _me.Hp : GameConfig.CharHp[ch];

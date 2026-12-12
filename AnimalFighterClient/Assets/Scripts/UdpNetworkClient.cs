@@ -36,6 +36,7 @@ namespace AnimalFighter
         public int BulletId;
         public int X, Y;
         public int OwnerId;  // 0 = 맵이 쏜 총알
+        public int Dx, Dy;   // 날아가는 방향 (그림을 돌릴 때)
     }
 
     /// <summary>
@@ -245,7 +246,7 @@ namespace AnimalFighter
             return true;
         }
 
-        /// <summary>BULLETS|id,x,y,쏜사람|...</summary>
+        /// <summary>BULLETS|id,x,y,쏜사람,방향x,방향y|...</summary>
         public bool TryGetLatestBullets(out List<RemoteBullet> bullets)
         {
             bullets = null;
@@ -262,6 +263,7 @@ namespace AnimalFighter
                 int.TryParse(f[1], out b.X);
                 int.TryParse(f[2], out b.Y);
                 int.TryParse(f[3], out b.OwnerId);
+                if (f.Length >= 6) { int.TryParse(f[4], out b.Dx); int.TryParse(f[5], out b.Dy); }
                 bullets.Add(b);
             }
             return true;

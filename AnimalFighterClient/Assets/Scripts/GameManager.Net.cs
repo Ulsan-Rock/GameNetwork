@@ -133,6 +133,7 @@ namespace AnimalFighter
             }
             if (countdown > 0) _remainTime = countdown;
 
+            if (_phase == ClientPhase.Lobby || _phase == ClientPhase.Countdown) ApplyTheme(_mapKind);   // 대기실 바닥 = 다음 맵
             UpdateLobbyPanel(rows, countdown, autoStart, need, mapName, message);
             if (!string.IsNullOrEmpty(message)) AddChat(message);
         }
@@ -315,6 +316,7 @@ namespace AnimalFighter
             RefreshFeed();
 
             ClearMapState();
+            ApplyTheme(_mapKind);
             HideCenterPanels();
 
             string mapName = GameConfig.MapNames[Mathf.Clamp(_mapKind, 0, 2)];
