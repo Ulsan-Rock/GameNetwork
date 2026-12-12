@@ -90,8 +90,10 @@ namespace AnimalFighter
             }
 
             cam.orthographic       = true;
-            cam.orthographicSize   = GameConfig.MAP_HEIGHT * 0.5f + 2.4f;
-            cam.transform.position = new Vector3(0, -0.3f, -10);
+            // 화면 세로 18칸 (720px → 한 칸 40px) — 맵(벽 포함 22 x 14칸)이 가운데 880 x 560px 를 씀
+            //   양옆 200px 은 UI 칸 (GameManager.UI.cs 그림 참고) · 위 상단 바만큼 살짝 아래로
+            cam.orthographicSize   = 9f;
+            cam.transform.position = new Vector3(0, 0.3f, -10);
             cam.backgroundColor    = GameConfig.ColorBackground;
             cam.clearFlags         = CameraClearFlags.SolidColor;
         }
@@ -567,7 +569,7 @@ namespace AnimalFighter
             switch (character)
             {
                 case 0: Ring(pos, new Color(1f, 0.85f, 0.95f, 0.6f), 1.4f, 0.35f); break;   // 깡총
-                case 1: Ring(pos, new Color(1f, 0.55f, 0.25f, 0.45f), 3.2f, 0.45f); break;  // 포효 — 주변 8칸
+                case 1: Ring(pos, new Color(1f, 0.55f, 0.25f, 0.45f), GameConfig.ROAR_RANGE * 2 + 1.2f, 0.45f); break;  // 포효 — 2칸 안 (5x5)
                 case 2: Ring(pos, new Color(1f, 0.6f, 0.2f, 0.5f), 1.2f, 0.25f); break;     // 부채꼴
                 case 3: Ring(pos, new Color(0.7f, 0.75f, 0.8f, 0.6f), 1.3f, 0.6f); break;   // 껍질
             }

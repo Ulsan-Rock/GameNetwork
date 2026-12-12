@@ -7,8 +7,8 @@ namespace AnimalFighter
     /// <summary>클라이언트가 보는 판 단계 (서버 Phase 를 따라감)</summary>
     public enum ClientPhase
     {
-        Login,       // 닉네임 · 캐릭터 고르고 접속
-        Lobby,       // 대기실
+        Login,       // 닉네임 적고 접속
+        Lobby,       // 대기실 = 캐릭터 선택 화면 (준비)
         Countdown,   // 3초 카운트다운
         Playing,     // 전투 (참가 또는 관전)
         Result,      // 결과
@@ -102,7 +102,7 @@ namespace AnimalFighter
             BuildBoard();
             BuildUI();
 
-            ShowLogin("닉네임을 적고 Enter 를 누르세요");
+            ShowLogin("닉네임을 적고 Enter (또는 입장)");
         }
 
         /// <summary>
@@ -277,13 +277,15 @@ namespace AnimalFighter
                 return;
             }
 
-            // 준비 / 준비 취소
-            if (Input.GetKeyDown(KeyCode.F) && (_phase == ClientPhase.Lobby || _phase == ClientPhase.Countdown || _phase == ClientPhase.Result || !_inMatch))
+            // 대기실 : ← → 로 캐릭터 넘기기 (대기실에서는 걷지 않음 — 캐릭터 선택 화면)
+            if (_phase == ClientPhase.Lobby || _phase == ClientPhase.Countdown)
             {
-                _ready = !_ready;
-                _ = _network?.SendAsync(new ReadyMessage { Ready = _ready ? 1 : 0 });
-                AddChat(_ready ? "준비 완료! (F 로 취소)" : "준비 취소");
+                if (Input.GetKeyDown(KeyCode.LeftArrow)  || Input.GetKeyDown(KeyCode.A)) SelectCharacter((_selectedChar + 3) % 4);
+                if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D)) SelectCharacter((_selectedChar + 1) % 4);
             }
+
+            // 준비 / 준비 취소
+            if (Input.GetKeyDown(KeyCode.F)) ToggleReady();
 
             // 예측 켜기/끄기 (6주차 시연)
             if (Input.GetKeyDown(KeyCode.P))
@@ -299,22 +301,37 @@ namespace AnimalFighter
 
         private void SelectCharacter(int c)
         {
+            if (c == _selectedChar && _phase != ClientPhase.Login) { RefreshCharacterCards(); return; }
             _selectedChar = c;
             RefreshCharacterCards();
             if (_phase == ClientPhase.Login) return;
 
             _ = _network?.SendAsync(new SelectMessage { Character = c });
-            AddChat(_phase == ClientPhase.Playing && _inMatch
-                ? $"다음 판 캐릭터 : {GameConfig.CharNames[c]}"
-                : $"캐릭터 : {GameConfig.CharNames[c]}");
+
+            // 대기실에서는 카드가 바로 빛나니까 채팅에 안 남김 — 판 중에 바꾼 것만 알려줌
+            if (_phase == ClientPhase.Playing || _phase == ClientPhase.Result)
+                AddChat($"다음 판 캐릭터 : {GameConfig.CharNames[c]}");
+        }
+
+        /// <summary>준비 / 준비 취소 (F 키 · 준비 버튼) — 판에 참가 중일 때는 안 됨</summary>
+        private void ToggleReady()
+        {
+            if (_phase == ClientPhase.Login || _network == null || !_network.IsConnected) return;
+            if (_phase == ClientPhase.Playing && _inMatch) return;
+
+            _ready = !_ready;
+            _ = _network.SendAsync(new ReadyMessage { Ready = _ready ? 1 : 0 });
+            RefreshReadyButton();
+            if (_phase != ClientPhase.Lobby && _phase != ClientPhase.Countdown)
+                AddChat(_ready ? "준비 완료! 다음 판에 바로 참가 (F 로 취소)" : "준비 취소");
         }
 
         /// <summary>지금 내 캐릭터가 움직일 수 있나 — 서버 StepPlayers 와 같은 조건</summary>
         private bool CanMove()
         {
             if (_udp == null || !_udp.IsRunning || _myPlayerId == 0) return false;
-            if (_phase == ClientPhase.Login) return false;
-            if (_phase == ClientPhase.Playing && (!_inMatch || !_me.Alive)) return false;
+            if (_phase != ClientPhase.Playing) return false;      // 대기실은 캐릭터 선택 화면 · 결과 화면에서도 안 걸음
+            if (!_inMatch || !_me.Alive) return false;
             if (_me.Invincible) return false;     // 거북 껍질
             return true;
         }
@@ -376,7 +393,7 @@ namespace AnimalFighter
             if ((Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift)) && _skillTimer <= 0f)
             {
                 _skillTimer = GameConfig.SkillTicks[Mathf.Clamp(_me.Character, 0, 3)] * GameConfig.TICK;
-                _udp.SendSkill();
+                _udp.SendSkill(_me.FacingDx, _me.FacingDy);
             }
         }
 

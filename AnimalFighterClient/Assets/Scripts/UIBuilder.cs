@@ -171,5 +171,41 @@ namespace AnimalFighter
             RectTransform rt = fill.rectTransform;
             rt.anchorMax = new Vector2(Mathf.Clamp01(ratio), 1f);
         }
+
+        /// <summary>
+        /// [애니멀 파이터] 누를 수 있는 버튼 (준비 버튼 등)
+        /// </summary>
+        public static Button CreateButton(
+            Transform parent, string name, string label, int fontSize, Color color,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
+            Vector2 anchoredPos, Vector2 sizeDelta, out Text text)
+        {
+            EnsureEventSystem();
+            Image bg = CreatePanel(parent, name, color, anchorMin, anchorMax, pivot, anchoredPos, sizeDelta);
+            Button btn = bg.gameObject.AddComponent<Button>();
+            btn.targetGraphic = bg;
+            ColorBlock cb = btn.colors;
+            cb.highlightedColor = new Color(1.15f, 1.15f, 1.15f, 1f);
+            cb.pressedColor     = new Color(0.8f, 0.8f, 0.8f, 1f);
+            btn.colors = cb;
+
+            text = CreateText(bg.transform, "Label", label, fontSize, Color.white,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero,
+                TextAnchor.MiddleCenter, FontStyle.Bold);
+            text.raycastTarget = false;
+            return btn;
+        }
+
+        /// <summary>그림 하나 (도트 초상화 등) — 픽셀이 뭉개지지 않게 비율 유지</summary>
+        public static Image CreateImage(Transform parent, string name, Sprite sprite,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 anchoredPos, Vector2 sizeDelta)
+        {
+            Image img = CreatePanel(parent, name, Color.white, anchorMin, anchorMax, pivot, anchoredPos, sizeDelta);
+            img.sprite = sprite;
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            img.enabled = sprite != null;
+            return img;
+        }
     }
 }

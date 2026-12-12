@@ -28,21 +28,43 @@ namespace AnimalFighter
 
         public const int MAX_PLAYERS = 4;
 
-        // ── 캐릭터 ── (서버 GameRules.DefaultCharacters · sql/schema.sql 과 같은 순서)
+        // ── 캐릭터 ── (서버 GameRules.DefaultCharacters · sql/schema.sql 과 같은 순서 · 같은 값)
         public static readonly string[] CharNames   = { "토끼", "곰", "여우", "거북" };
         public static readonly string[] CharLetters = { "토", "곰", "여", "거" };
-        public static readonly int[]    CharHp      = { 80, 150, 100, 100 };
-        public static readonly int[]    StepTicks   = { 3, 5, 4, 4 };      // 한 칸 걷는 틱
-        public static readonly int[]    FireTicks   = { 15, 15, 9, 15 };   // 발사 쿨타임 틱
-        public static readonly int[]    SkillTicks  = { 182, 242, 182, 242 };
+        public static readonly int[]    CharHp      = { 90, 135, 90, 100 };
+        public static readonly int[]    StepTicks   = { 3, 5, 4, 4 };       // 한 칸 걷는 틱
+        public static readonly int[]    FireTicks   = { 12, 18, 9, 15 };    // 발사 쿨타임 틱 (0.4 · 0.6 · 0.3 · 0.5초)
+        public static readonly int[]    SkillTicks  = { 152, 212, 182, 242 }; // 스킬 쿨타임 틱 (5 · 7 · 6 · 8초)
         public static readonly string[] SkillNames  = { "깡총", "포효", "부채꼴", "껍질" };
+        public static readonly int[]    CharDamage  = { 16, 14, 13, 14 };   // 총알 피해 (보여주기용 · 판정은 서버)
+        public static readonly int[]    CharReduce  = { 0, 0, 0, 20 };      // 받는 피해 감소 %
+        public static readonly string[] CharRoles   = { "기동 · 회피", "탱커 · 근접", "딜러 · 연사", "방어 · 버티기" };
+        public static readonly string[] SkillDesc   =
+        {
+            "보는 쪽으로 3칸 순간이동",
+            "2칸 안의 적 모두에게 피해 25",
+            "3방향으로 동시에 발사",
+            "2초 무적 (그동안 이동 · 발사 불가)",
+        };
         public static readonly string[] CharDesc    =
         {
-            "HP 80 · 가장 빠름\n스킬 깡총 : 앞으로 3칸 순간이동",
-            "HP 150 · 느림\n스킬 포효 : 주변 8칸에 피해 25",
-            "HP 100 · 연사 (0.3초)\n스킬 부채꼴 : 3방향 동시 발사",
-            "HP 100 · 받는 피해 -30%\n스킬 껍질 : 2초 무적 (이동 불가)",
+            "가장 빠름 · 깡총으로 들어가고 빠지기",
+            "가장 단단함 · 붙으면 포효",
+            "초당 피해 최고 · 몸이 약함",
+            "받는 피해 -20% · 껍질로 버티기",
         };
+
+        public const int ROAR_RANGE = 2;   // 곰 포효 범위 (서버 GameRules.ROAR_RANGE)
+
+        /// <summary>초당 피해 (대기실 능력치 막대용)</summary>
+        public static float Dps(int c) => CharDamage[c] / (FireTicks[c] * TICK);
+
+        /// <summary>초당 몇 칸 (대기실 능력치 막대용)</summary>
+        public static float CellsPerSec(int c) => 1f / (StepTicks[c] * TICK);
+
+        /// <summary>버티는 힘 = 체력 ÷ (1 - 피해 감소)</summary>
+        public static float Toughness(int c) => CharHp[c] / (1f - CharReduce[c] / 100f);
+
         public static readonly Color[] CharColors =
         {
             new Color(0.98f, 0.80f, 0.86f),   // 토끼 분홍

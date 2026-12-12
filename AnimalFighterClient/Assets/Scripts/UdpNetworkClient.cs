@@ -46,7 +46,7 @@ namespace AnimalFighter
     ///     HELLO|id|토큰          주소 등록 — WELCOME 에서 받은 토큰을 같이 보냄
     ///     MOVE |id|seq|dx|dy     이쪽으로 갈래
     ///     FIRE |id|seq|dx|dy     이쪽으로 쏠래
-    ///     SKILL|id|seq|0|0       스킬 쓸래
+    ///     SKILL|id|seq|dx|dy     스킬 쓸래 (보는 방향)
     ///
     ///   받기 (서버가 정한 결과, 초당 30번)
     ///     STATE · BULLETS · ITEMS — 큐에 넣어두고 메인 쓰레드가 최신 것만 꺼내 씁니다
@@ -136,11 +136,12 @@ namespace AnimalFighter
             SendRawAsync($"FIRE|{_playerId}|{_seq}|{dx}|{dy}");
         }
 
-        public void SendSkill()
+        /// <summary>스킬 — 지금 보고 있는 방향을 같이 보냄 (토끼 깡총 · 여우 부채꼴 방향)</summary>
+        public void SendSkill(int dx, int dy)
         {
             if (!_isRunning || _socket == null) return;
             _seq++;
-            SendRawAsync($"SKILL|{_playerId}|{_seq}|0|0");
+            SendRawAsync($"SKILL|{_playerId}|{_seq}|{Mathf.Clamp(dx, -1, 1)}|{Mathf.Clamp(dy, -1, 1)}");
         }
 
         private async void SendRawAsync(string msg)
