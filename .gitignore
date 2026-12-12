@@ -427,3 +427,10 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# ── 애니멀 파이터 ──
+**/bin/
+**/obj/
+.vs/
+# DB 비밀번호가 들어 있는 파일 — GitHub 에 올리지 않고 제출 압축 파일에만 넣습니다
+dbsettings.json

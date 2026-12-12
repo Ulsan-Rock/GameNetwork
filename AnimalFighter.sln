@@ -1,0 +1,34 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AnimalFighterServer", "AnimalFighterServer\AnimalFighterServer.csproj", "{E3BA3C5B-0E86-4D66-9537-81F463956164}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TestClient", "TestClient\TestClient.csproj", "{25C1EA26-F4CC-4B5C-8C49-7EFE2E4C3816}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CheatClient", "CheatClient\CheatClient.csproj", "{1CFE2CA2-44B4-47A5-A4EE-30871CF60B12}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{E3BA3C5B-0E86-4D66-9537-81F463956164}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E3BA3C5B-0E86-4D66-9537-81F463956164}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E3BA3C5B-0E86-4D66-9537-81F463956164}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E3BA3C5B-0E86-4D66-9537-81F463956164}.Release|Any CPU.Build.0 = Release|Any CPU
+		{25C1EA26-F4CC-4B5C-8C49-7EFE2E4C3816}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{25C1EA26-F4CC-4B5C-8C49-7EFE2E4C3816}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{25C1EA26-F4CC-4B5C-8C49-7EFE2E4C3816}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{25C1EA26-F4CC-4B5C-8C49-7EFE2E4C3816}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1CFE2CA2-44B4-47A5-A4EE-30871CF60B12}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1CFE2CA2-44B4-47A5-A4EE-30871CF60B12}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1CFE2CA2-44B4-47A5-A4EE-30871CF60B12}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1CFE2CA2-44B4-47A5-A4EE-30871CF60B12}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
