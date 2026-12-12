@@ -460,6 +460,7 @@ namespace AnimalFighterServer
             foreach (var pair in _sessions)
             {
                 if (pair.Key == exceptPlayerId) continue;
+                if (!pair.Value.LoggedIn) continue;     // 로그인(WELCOME) 전인 사람에게는 보내지 않음
                 _ = pair.Value.SendAsync(packet);
             }
         }

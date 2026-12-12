@@ -597,9 +597,11 @@ namespace AnimalFighterServer
             {
                 _inputCount++;
 
-                // ── 검사 1 : 로그인한 사람인가 ──
+                // ── 검사 1 : 접속한 사람인가 ──
+                //   HELLO 는 토큰으로 확인하므로 로그인 처리가 끝나기 직전에 와도 받습니다.
+                //   (WELCOME 을 받자마자 보내는 HELLO 가 서버의 "로그인 완료" 표시보다 빠를 수 있음)
                 ClientSession? s = GameServer.Instance.FindSession(cmd.PlayerId);
-                if (s == null || !s.LoggedIn)
+                if (s == null || (!s.LoggedIn && cmd.Kind != InputKind.Hello))
                 {
                     _rejectCount++;
                     continue;
