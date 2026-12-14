@@ -395,7 +395,10 @@ namespace AnimalFighterServer
         // ═══════════════════════════════════════
         // 전송
         // ═══════════════════════════════════════
-        public async Task SendAsync(object packet)
+        public Task SendAsync(object packet) => SendFrameAsync(PacketHelper.Frame(packet));
+
+        /// <summary>이미 [길이][JSON] 으로 만든 패킷 보내기 (Broadcast 가 한 번 만든 것을 같이 씀)</summary>
+        public async Task SendFrameAsync(byte[] frame)
         {
             if (!_isConnected) return;
 
@@ -403,7 +406,7 @@ namespace AnimalFighterServer
             try
             {
                 if (!_isConnected) return;
-                await PacketHelper.SendAsync(_socket, packet);
+                await PacketHelper.SendFrameAsync(_socket, frame);
             }
             catch
             {

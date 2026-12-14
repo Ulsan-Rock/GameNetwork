@@ -380,19 +380,19 @@ namespace CheatClient
                     var r = await _udp.ReceiveFromAsync(new ArraySegment<byte>(buf), SocketFlags.None, from);
                     string msg = Encoding.UTF8.GetString(buf, 0, r.ReceivedBytes);
                     string[] parts = msg.Split('|');
-                    if (parts[0] == "STATE")
+                    if (parts[0] == "STATE")          // STATE|틱|AckSeq|줄...
                     {
                         lock (_lock)
-                            for (int i = 2; i < parts.Length; i++)
+                            for (int i = 3; i < parts.Length; i++)
                             {
                                 string[] f = parts[i].Split(',');
                                 if (f.Length >= 4) _pos[int.Parse(f[0])] = (int.Parse(f[2]), int.Parse(f[3]));
                             }
                     }
-                    else if (parts[0] == "BULLETS")
+                    else if (parts[0] == "BULLETS")   // BULLETS|틱|줄...
                     {
                         lock (_lock)
-                            for (int i = 1; i < parts.Length; i++)
+                            for (int i = 2; i < parts.Length; i++)
                             {
                                 string[] f = parts[i].Split(',');
                                 if (f.Length >= 4 && int.Parse(f[3]) == PlayerId && _seenBullets.Add(int.Parse(f[0])))

@@ -138,16 +138,17 @@ namespace AnimalFighterServer
         //     여우  초당 피해 최고 · 체력 낮음 (①약 ②강)
         //     토끼  가장 빠르고 깡총 → 종이 위에서는 조금 불리하게
         //     거북  피해 20% 감소 + 껍질 → 초당 피해는 낮게
+        //           (4인전에서는 남이 싸우는 동안 버티는 거북이 너무 잘 이겨서 껍질 쿨타임 8초 → 10초)
         public static readonly CharacterStat[] DefaultCharacters =
         {
-            new CharacterStat { Index = 0, Code = "RABBIT", Name = "토끼", MaxHp =  90, StepTicks = 3,
+            new CharacterStat { Index = 0, Code = "RABBIT", Name = "토끼", MaxHp =  95, StepTicks = 3,
                                 FireTicks = Sec(0.4), Damage = 16, ReducePct =  0, SkillTicks = Sec(5), SkillName = "깡총" },
             new CharacterStat { Index = 1, Code = "BEAR",   Name = "곰",   MaxHp = 135, StepTicks = 5,
                                 FireTicks = Sec(0.6), Damage = 14, ReducePct =  0, SkillTicks = Sec(7), SkillName = "포효" },
             new CharacterStat { Index = 2, Code = "FOX",    Name = "여우", MaxHp =  90, StepTicks = 4,
                                 FireTicks = Sec(0.3), Damage = 13, ReducePct =  0, SkillTicks = Sec(6), SkillName = "부채꼴" },
             new CharacterStat { Index = 3, Code = "TURTLE", Name = "거북", MaxHp = 100, StepTicks = 4,
-                                FireTicks = Sec(0.5), Damage = 14, ReducePct = 20, SkillTicks = Sec(8), SkillName = "껍질" },
+                                FireTicks = Sec(0.5), Damage = 14, ReducePct = 20, SkillTicks = Sec(10), SkillName = "껍질" },
         };
 
         /// <summary>실제로 쓰는 캐릭터 표 — 시작할 때 DB(characters)에서 읽어 바꿔 끼웁니다</summary>

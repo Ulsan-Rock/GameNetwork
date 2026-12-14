@@ -48,10 +48,10 @@ CREATE TABLE characters (
 );
 
 INSERT INTO characters (id, code, name, max_hp, step_ticks, fire_ticks, damage, reduce_pct, skill_name, skill_ticks) VALUES
-    (1, 'RABBIT', '토끼',  90, 3, 12, 16,  0, '깡총',   152),
+    (1, 'RABBIT', '토끼',  95, 3, 12, 16,  0, '깡총',   152),
     (2, 'BEAR',   '곰',   135, 5, 18, 14,  0, '포효',   212),
     (3, 'FOX',    '여우',  90, 4,  9, 13,  0, '부채꼴', 182),
-    (4, 'TURTLE', '거북', 100, 4, 15, 14, 20, '껍질',   242);
+    (4, 'TURTLE', '거북', 100, 4, 15, 14, 20, '껍질',   303);
 
 
 -- ── 2. 맵 (기준 정보) ───────────────────────────────────────

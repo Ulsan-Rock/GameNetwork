@@ -35,6 +35,18 @@ namespace AnimalFighterServer
         /// <summary>JSON 문자열을 전송</summary>
         public static async Task SendAsync(Socket socket, string json)
         {
+            await SendFrameAsync(socket, Frame(json));
+        }
+
+        /// <summary>
+        /// [애니멀 파이터] 패킷 → [길이 4바이트][JSON] 바이트 배열
+        ///   여러 명에게 같은 패킷을 보낼 때(Broadcast) 한 번만 만들어 두고 같이 씁니다.
+        ///   (4명에게 보내면서 JSON 변환을 4번 하지 않게)
+        /// </summary>
+        public static byte[] Frame(object packet) => Frame(JsonConvert.SerializeObject(packet));
+
+        public static byte[] Frame(string json)
+        {
             // 1. 문자열을 바이트 배열로 변환 (UTF-8)
             byte[] body = Encoding.UTF8.GetBytes(json);
 
@@ -45,9 +57,13 @@ namespace AnimalFighterServer
             byte[] packet = new byte[header.Length + body.Length];
             Array.Copy(header, 0, packet, 0, header.Length);
             Array.Copy(body, 0, packet, header.Length, body.Length);
+            return packet;
+        }
 
-            // 4. 전송
-            await socket.SendAsync(packet, SocketFlags.None);
+        /// <summary>미리 만든 [길이][JSON] 바이트를 그대로 전송</summary>
+        public static async Task SendFrameAsync(Socket socket, byte[] frame)
+        {
+            await socket.SendAsync(frame, SocketFlags.None);
         }
 
         // ═══════════════════════════════════════

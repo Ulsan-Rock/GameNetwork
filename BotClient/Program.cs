@@ -98,7 +98,7 @@ namespace BotClient
         // GameRules.DefaultCharacters 와 같은 값 (봇이 쿨타임보다 빨리 보내면 서버가 버리니까 맞춰 둠)
         private static readonly int[] StepTicks = { 3, 5, 4, 4 };
         private static readonly int[] FireMs    = { 400, 600, 300, 500 };
-        private static readonly int[] SkillMs   = { 5000, 7000, 6000, 8000 };
+        private static readonly int[] SkillMs   = { 5000, 7000, 6000, 10000 };
 
         private readonly string _nickname;
         private readonly int _character;
@@ -119,6 +119,7 @@ namespace BotClient
         // 서버가 알려준 상태 (STATE)
         private readonly object _stateLock = new object();
         private Dictionary<int, (int x, int y, int hp, int maxHp, int ch, bool alive, bool inMatch)> _players = new();
+        private long _lastStateTick = -1;
         private readonly HashSet<(int, int)> _holes = new();
 
         public Bot(string nickname, int character, int index)
@@ -340,8 +341,11 @@ namespace BotClient
                     if (!msg.StartsWith("STATE|")) continue;
 
                     var map = new Dictionary<int, (int, int, int, int, int, bool, bool)>();
+                    // STATE|틱|AckSeq|줄...  — 늦게 온 옛 패킷은 버림
                     string[] parts = msg.Split('|');
-                    for (int i = 2; i < parts.Length; i++)
+                    if (parts.Length < 3 || !long.TryParse(parts[1], out long tick) || tick <= _lastStateTick) continue;
+                    _lastStateTick = tick;
+                    for (int i = 3; i < parts.Length; i++)
                     {
                         string[] f = parts[i].Split(',');
                         if (f.Length < 8) continue;

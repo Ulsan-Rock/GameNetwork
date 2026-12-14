@@ -195,6 +195,7 @@ namespace AnimalFighterServer
                     $"접속 {_sessions.Count,2} | {phase} | " +
                     $"입력 {_gameLoop.InputCount,6} 거부 {_gameLoop.RejectCount,4} 폐기 {_gameLoop.DropCount,4} 연사차단 {_gameLoop.FireBlocked,4} | " +
                     $"총알 {_gameLoop.BulletCount,2} 아이템 {_gameLoop.ItemCount} | " +
+                    $"UDP 보냄 {_gameLoop.UdpSent,7} 아낌 {_gameLoop.UdpSkipped,7} | " +
                     $"저장 {_saveQueue.Saved} 실패 {_saveQueue.Failed} 대기 {_saveQueue.Pending}");
             }
         }
@@ -457,11 +458,13 @@ namespace AnimalFighterServer
         // ═══════════════════════════════════════
         public void Broadcast(object packet, int exceptPlayerId = -1)
         {
+            byte[]? frame = null;                       // JSON 변환은 한 번만 (받을 사람이 있을 때)
             foreach (var pair in _sessions)
             {
                 if (pair.Key == exceptPlayerId) continue;
                 if (!pair.Value.LoggedIn) continue;     // 로그인(WELCOME) 전인 사람에게는 보내지 않음
-                _ = pair.Value.SendAsync(packet);
+                frame ??= PacketHelper.Frame(packet);
+                _ = pair.Value.SendFrameAsync(frame);
             }
         }
 

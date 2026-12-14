@@ -351,11 +351,15 @@ namespace AnimalFighterServer
 
             foreach (var s in GameServer.Instance.GetSessions()) s.InMatch = false;
 
+            // 시작 모서리는 판마다 섞음 — 들어온 순서대로 주면 늘 같은 사람끼리 먼저 붙어서 불공평
+            //   (4인전 봇 시험에서 4번째로 들어온 캐릭터가 계속 유리하게 나와서 발견)
+            int[] corners = Enumerable.Range(0, GameRules.SpawnPoints.Length).OrderBy(_ => Random.Shared.Next()).ToArray();
+
             for (int i = 0; i < _participants.Count; i++)
             {
                 ClientSession s = _participants[i];
                 CharacterStat c = GameRules.Character(s.SelectedCharacter);
-                var spawn = GameRules.SpawnPoints[i % GameRules.SpawnPoints.Length];
+                var spawn = GameRules.SpawnPoints[corners[i % corners.Length]];
 
                 s.Character        = c.Index;
                 s.InMatch          = true;
@@ -902,26 +906,49 @@ namespace AnimalFighterServer
                 body.Append($"|{s.PlayerId},{s.Nickname},{s.X},{s.Y},{hp},{maxHp},{s.Character},{flags},{s.FacingDx},{s.FacingDy}");
             }
 
-            var bullets = new StringBuilder(UdpPacket.BULLETS);
+            // 총알 · 아이템 — 줄 내용만 먼저 만들고, 지난번과 같으면 보내지 않음 (아래 설명)
+            var bulletRows = new StringBuilder();
             foreach (var b in _bullets)
-                bullets.Append($"|{b.Id},{b.X},{b.Y},{b.OwnerId},{b.Dx},{b.Dy}");
+                bulletRows.Append($"|{b.Id},{b.X},{b.Y},{b.OwnerId},{b.Dx},{b.Dy}");
 
-            var items = new StringBuilder(UdpPacket.ITEMS);
+            var itemRows = new StringBuilder();
             foreach (var it in _items.Values)
-                items.Append($"|{it.Id},{it.X},{it.Y},{(int)it.Kind}");
+                itemRows.Append($"|{it.Id},{it.X},{it.Y},{(int)it.Kind}");
 
+            // ★ 바뀐 것만 보내기 (+ 0.5초마다 한 번은 그대로 다시)
+            //   아이템은 몇 초에 한 번 바뀌고, 총알이 없으면 빈 패킷만 계속 나갑니다.
+            //   그래서 내용이 그대로면 건너뜁니다 — 플레이어 한 명당 초당 90개 → 30개 남짓.
+            //   UDP 는 사라질 수 있으니(5주차) 같은 내용이라도 RESEND_TICKS 마다 한 번 더 보내서 맞춥니다.
+            //   새로 들어온 사람도 늦어도 0.5초 안에 받습니다.
+            string bulletBody = bulletRows.ToString();
+            string itemBody   = itemRows.ToString();
+            bool sendBullets  = bulletBody != _lastBulletBody || _tick - _lastBulletSentTick >= RESEND_TICKS;
+            bool sendItems    = itemBody   != _lastItemBody   || _tick - _lastItemSentTick   >= RESEND_TICKS;
+            if (sendBullets) { _lastBulletBody = bulletBody; _lastBulletSentTick = _tick; }
+            if (sendItems)   { _lastItemBody   = itemBody;   _lastItemSentTick   = _tick; }
+
+            // 틱 번호를 붙여 보냄 — 클라이언트가 늦게 도착한 옛 패킷을 버릴 수 있게 (5주차 "오래된 패킷 버리기")
             string bodyMsg    = body.ToString();
-            string bulletsMsg = bullets.ToString();
-            string itemsMsg   = items.ToString();
+            string bulletsMsg = $"{UdpPacket.BULLETS}|{_tick}{bulletBody}";
+            string itemsMsg   = $"{UdpPacket.ITEMS}|{_tick}{itemBody}";
 
             foreach (var s in sessions)
             {
                 if (s.UdpEndPoint == null || !s.LoggedIn) continue;
 
-                await _udp.SendToAsync(s.UdpEndPoint, $"{UdpPacket.STATE}|{s.AckSeq}{bodyMsg}");
-                await _udp.SendToAsync(s.UdpEndPoint, bulletsMsg);
-                await _udp.SendToAsync(s.UdpEndPoint, itemsMsg);
+                await _udp.SendToAsync(s.UdpEndPoint, $"{UdpPacket.STATE}|{_tick}|{s.AckSeq}{bodyMsg}");
+                _udpSent++;
+                if (sendBullets) { await _udp.SendToAsync(s.UdpEndPoint, bulletsMsg); _udpSent++; } else _udpSkipped++;
+                if (sendItems)   { await _udp.SendToAsync(s.UdpEndPoint, itemsMsg);   _udpSent++; } else _udpSkipped++;
             }
         }
+
+        // 바뀐 것만 보내기
+        private const int RESEND_TICKS = 15;          // 0.5초
+        private string _lastBulletBody = "", _lastItemBody = "";
+        private long   _lastBulletSentTick, _lastItemSentTick;
+        private long   _udpSent, _udpSkipped;
+        public  long   UdpSent    => _udpSent;
+        public  long   UdpSkipped => _udpSkipped;
     }
 }

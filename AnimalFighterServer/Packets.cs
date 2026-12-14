@@ -49,9 +49,10 @@ namespace AnimalFighterServer
     ///     SKILL|id|seq|dx|dy     스킬 쓸래 (보는 방향 · 0|0 이면 마지막으로 걸은 쪽)
     ///
     ///   서버 → 클라 (초당 30번)
-    ///     STATE|AckSeq|id,닉,x,y,hp,maxHp,캐릭터,상태,방향x,방향y|...
-    ///     BULLETS|id,x,y,쏜사람,방향x,방향y|...
-    ///     ITEMS|id,x,y,종류|...
+    ///     STATE|틱|AckSeq|id,닉,x,y,hp,maxHp,캐릭터,상태,방향x,방향y|...    (매 틱)
+    ///     BULLETS|틱|id,x,y,쏜사람,방향x,방향y|...                          (바뀌었을 때 + 0.5초마다)
+    ///     ITEMS|틱|id,x,y,종류|...                                           (바뀌었을 때 + 0.5초마다)
+    ///     틱 = 서버 틱 번호. 클라이언트는 이미 받은 것보다 작은 틱은 버립니다 (늦게 온 옛 패킷)
     ///
     ///   ★ 클라이언트는 결과(좌표 · HP · 맞았는지)를 보내지 않습니다. 의도만 보냅니다.
     /// </summary>
