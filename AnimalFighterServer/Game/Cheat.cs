@@ -3,14 +3,6 @@ using System.Collections.Concurrent;
 
 namespace AnimalFighterServer
 {
-    /// <summary>
-    /// [애니멀 파이터] 치팅 시도 기록
-    ///
-    /// 막는 것은 GameLoop 의 검사들이 합니다. 여기는 "막았다" 를 눈에 보이게 남기는 곳입니다.
-    /// CheatClient 를 돌리면 서버 창에 [차단] 줄이 찍힙니다.
-    ///
-    /// 같은 사람의 같은 종류는 2초에 한 번만 찍습니다 (속도핵은 1초에 수백 번이라 화면이 덮임).
-    /// </summary>
     public static class Cheat
     {
         private static readonly ConcurrentDictionary<string, DateTime> _lastPrinted = new();

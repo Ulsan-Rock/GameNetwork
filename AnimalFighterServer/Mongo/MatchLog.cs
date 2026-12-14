@@ -6,30 +6,6 @@ using MongoDB.Bson.Serialization.Attributes;
 
 namespace AnimalFighterServer
 {
-    /// <summary>
-    /// ═══════════════════════════════════════════════
-    ///  [10주차] 판 로그 문서 — MongoDB 에 이 모양 그대로 들어갑니다
-    ///
-    ///  {
-    ///    "_id"       : ObjectId("…"),             ← MongoDB 가 자동으로 붙이는 번호
-    ///    "match_id"  : 7,                          ← MySQL matches.id (두 DB 를 잇는 고리)
-    ///    "round_no"  : 3,  "map": 1,  "map_name": "총알 난사",
-    ///    "started_at": ISODate("…"), "ended_at": ISODate("…"),
-    ///    "players"   : [ { "db_id": 1, "nickname": "곰돌이", "character": "BEAR", "ranking": 1,
-    ///                      "kills": 2, "damage": 85, "hp": 40, "points": 14, "survived": true }, … ],
-    ///    "events"    : [ { "t": 3.2,  "type": "hit",    "who": "곰돌이", "target": "토순이", "damage": 20, "hp": 60, "cause": "bullet" },
-    ///                    { "t": 7.0,  "type": "pickup", "who": "토순이", "item": "SHIELD", "x": 4, "y": 9 },
-    ///                    { "t": 15.0, "type": "zone",   "who": "", "x": 1, "y": 1, "count": 2 },
-    ///                    { "t": 21.4, "type": "kill",   "who": "곰돌이", "target": "토순이", "cause": "bullet" }, … ]
-    ///  }
-    ///
-    ///  ★ 사건마다 칸이 다릅니다 (피격은 피해량, 아이템은 종류, 자기장은 구역 …).
-    ///    MySQL 표라면 칸 대부분이 NULL 이 됩니다. MongoDB 는 [BsonIgnoreIfNull] 로 있는 칸만 넣습니다.
-    ///
-    ///  ★ 7주차 정규화라면 players · events 를 테이블로 쪼갰을 겁니다.
-    ///    판 로그는 판 단위로 통째로 쓰고 통째로 읽으니 문서 하나에 "품습니다"(임베드).
-    /// ═══════════════════════════════════════════════
-    /// </summary>
     [BsonIgnoreExtraElements]
     public class MatchLog
     {
@@ -43,12 +19,6 @@ namespace AnimalFighterServer
         [BsonElement("players")]     public List<LogPlayer> Players   { get; set; } = new List<LogPlayer>();
         [BsonElement("events")]      public List<LogEvent>  Events    { get; set; } = new List<LogEvent>();
 
-        /// <summary>
-        /// 판 기록(MatchRecord) → 판 로그 문서
-        ///
-        /// ★ 시간은 UTC 로 바꿔서 넣습니다. MongoDB 는 UTC 로 저장합니다 (ISODate(…Z)).
-        ///   화면에 보일 때 ToLocalTime() — 안 하면 9시간 차이가 납니다.
-        /// </summary>
         public static MatchLog From(MatchRecord m, long matchId) => new MatchLog
         {
             MatchId   = matchId,

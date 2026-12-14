@@ -4,43 +4,23 @@ using System.Text;
 
 namespace AnimalFighterServer
 {
-    /// <summary>
-    /// ═══════════════════════════════════════════════
-    ///  [애니멀 파이터] 맵 기믹 — 판마다 돌아가며 (자기장 → 총알 난사 → 땅 붕괴)
-    ///
-    ///  ★ 기믹도 서버가 진행합니다 (8주차 : 판 시간은 서버가 갖는다)
-    ///    클라이언트 시계로 자기장을 줄이면 사람마다 구역이 다르게 보이고,
-    ///    "나는 안에 있었는데 맞았다" 가 됩니다.
-    ///
-    ///    자기장   15초부터 8초마다 안전 구역이 1칸씩 좁아짐 · 밖은 1초마다 10 피해
-    ///    난사     1.5초마다 테두리에서 주인 없는 총알 (30초부터 0.75초마다)
-    ///    붕괴     10초부터 2초마다 3칸 경고 → 1초 뒤 구멍 · 구멍 위는 낙사 · 구멍으로는 못 감
-    ///
-    ///  ★ 알리기는 TCP (MAP_EVENT) — 구멍 하나 놓치면 클라 예측이 계속 틀립니다.
-    ///    난사 총알은 일반 총알과 같이 BULLETS(UDP) 로 갑니다.
-    /// ═══════════════════════════════════════════════
-    /// </summary>
     public partial class GameLoop
     {
         private MapKind _map;
         private MapKind _nextMap = MapKind.Zone;
 
-        // 자기장 안전 구역 (포함)
         private int _zoneX1, _zoneY1, _zoneX2 = GameRules.MAP_W - 1, _zoneY2 = GameRules.MAP_H - 1;
 
-        // 땅 붕괴 — 구멍과 경고 칸
         private readonly bool[,] _holes = new bool[GameRules.MAP_W, GameRules.MAP_H];
         private readonly bool[,] _warn  = new bool[GameRules.MAP_W, GameRules.MAP_H];
         private readonly List<(int x, int y, long breakTick)> _warnList = new List<(int, int, long)>();
         private int _holeCount;
 
-        // 다음 일이 일어날 틱
         private long _nextZoneShrink, _nextZoneDamage, _nextBarrage, _nextCrumble;
 
         public MapKind NextMap => _nextMap;
         public MapKind CurrentMap => _map;
 
-        /// <summary>서버 콘솔 map 1~3 — 다음 판 맵 지정 (시연용)</summary>
         public void SetNextMap(MapKind kind) => _nextMap = kind;
 
         private bool IsHole(int x, int y)   => GameRules.Inside(x, y) && _holes[x, y];
@@ -62,7 +42,6 @@ namespace AnimalFighterServer
             _nextCrumble    = _tick + GameRules.CRUMBLE_START_TICKS;
         }
 
-        /// <summary>판이 끝나면 다음 맵으로</summary>
         private void AdvanceMap() => _nextMap = (MapKind)(((int)_map + 1) % 3);
 
         private void UpdateMapGimmick()
@@ -75,7 +54,6 @@ namespace AnimalFighterServer
             }
         }
 
-        // ── 자기장 ──
         private void UpdateZone()
         {
             if (_tick >= _nextZoneShrink)
@@ -98,7 +76,6 @@ namespace AnimalFighterServer
                         Kind = "zone", X1 = _zoneX1, Y1 = _zoneY1, X2 = _zoneX2, Y2 = _zoneY2,
                     });
 
-                    // 구역 밖으로 밀려난 아이템은 치움
                     foreach (var it in new List<Item>(_items.Values))
                         if (!InZone(it.X, it.Y)) _items.Remove(it.Id);
                 }
@@ -113,7 +90,6 @@ namespace AnimalFighterServer
             }
         }
 
-        // ── 총알 난사 ──
         private void UpdateBarrage()
         {
             if (_tick < _nextBarrage) return;
@@ -121,7 +97,6 @@ namespace AnimalFighterServer
             bool fast = _tick - _roundStartTick >= GameRules.BARRAGE_FAST_AFTER;
             _nextBarrage = _tick + (fast ? GameRules.BARRAGE_FAST_TICKS : GameRules.BARRAGE_TICKS);
 
-            // 테두리 바깥 한 칸에서 안쪽으로 (대각선도 섞어서)
             int side = _rng.Next(4);
             int fx, fy, dx, dy;
             switch (side)
@@ -135,10 +110,8 @@ namespace AnimalFighterServer
             SpawnBullet(null, dx, dy, GameRules.BARRAGE_DAMAGE, fx, fy, GameRules.BARRAGE_RANGE, "barrage");
         }
 
-        // ── 땅 붕괴 ──
         private void UpdateCrumble()
         {
-            // ① 경고 시간이 끝난 칸 → 구멍
             if (_warnList.Count > 0)
             {
                 var broken = new List<(int x, int y)>();
@@ -168,18 +141,15 @@ namespace AnimalFighterServer
                     AddEvent(new RoundEvent { T = RoundTime(), Type = "collapse", Who = "", Count = broken.Count });
                     GameServer.Instance.Broadcast(new MapEventPacket { Kind = "break", Cells = sb.ToString() });
 
-                    // 구멍 위의 아이템은 떨어짐
                     foreach (var it in new List<Item>(_items.Values))
                         if (_holes[it.X, it.Y]) _items.Remove(it.Id);
 
-                    // 구멍 위에 서 있던 사람은 낙사 — 방패 · 껍질로도 못 막음
                     foreach (var p in new List<ClientSession>(_participants))
                         if (p.Alive && _holes[p.X, p.Y])
                             Eliminate(p, null, "fall");
                 }
             }
 
-            // ② 새 경고
             if (_tick >= _nextCrumble)
             {
                 _nextCrumble += GameRules.CRUMBLE_EVERY_TICKS;
@@ -217,7 +187,6 @@ namespace AnimalFighterServer
             return sb.ToString();
         }
 
-        /// <summary>지금 맵 상태 전체 — to 가 null 이면 모두에게</summary>
         private void BroadcastMapSnapshot(ClientSession? to)
         {
             var p = new MapEventPacket

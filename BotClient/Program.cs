@@ -11,35 +11,15 @@ using Newtonsoft.Json.Linq;
 
 namespace BotClient
 {
-    /// <summary>
-    /// ═══════════════════════════════════════════════
-    ///  애니멀 파이터 봇 클라이언트
-    ///
-    ///  Unity 클라이언트와 똑같은 패킷으로 접속하는 콘솔 봇입니다.
-    ///    · 혼자서 시험할 때 상대가 되어 줍니다 (Unity 클라 1개 + 봇 1~3마리)
-    ///    · 서버를 여러 판 돌려서 DB 저장 · 랭킹 · 판 로그를 확인할 때 씁니다
-    ///
-    ///  실행
-    ///    BotClient                 봇 2마리
-    ///    BotClient 3               봇 3마리
-    ///    BotClient 1 --nick 봇     닉네임 앞부분 지정 (봇1, 봇2 …)
-    ///    BotClient 2 --rounds 3    3판 하고 종료
-    ///    BotClient 2 --passive     쏘지 않고 돌아다니기만 (맵 기믹 · 아이템 구경용)
-    ///    BotClient 2 --chars 0,1   봇 캐릭터 지정 (0 토끼 · 1 곰 · 2 여우 · 3 거북) — 밸런스 시험용
-    ///
-    ///  봇이 하는 일 : 가장 가까운 적에게 다가가고, 같은 줄(가로·세로·대각)에 서면 쏩니다.
-    ///  봇도 "의도" 만 보냅니다 — 맞았는지는 서버가 정합니다.
-    /// ═══════════════════════════════════════════════
-    /// </summary>
     public static class Program
     {
         public static string ServerIp = "127.0.0.1";
         public const int TCP_PORT = 7777;
         public const int UDP_PORT = 7778;
 
-        public static int RoundsToPlay = 0;      // 0 = 계속
-        public static bool Passive;              // --passive : 쏘지 않고 돌아다니기만 (맵 기믹 · 아이템 시험용)
-        public static int[]? Chars;              // --chars 0,1 : 봇마다 캐릭터 지정 (밸런스 시험용)
+        public static int RoundsToPlay = 0;
+        public static bool Passive;
+        public static int[]? Chars;
         public static int RoundsSeen;
         private static readonly object _printLock = new object();
 
@@ -95,7 +75,6 @@ namespace BotClient
     public class Bot
     {
         private static readonly string[] CharNames = { "토끼", "곰", "여우", "거북" };
-        // GameRules.DefaultCharacters 와 같은 값 (봇이 쿨타임보다 빨리 보내면 서버가 버리니까 맞춰 둠)
         private static readonly int[] StepTicks = { 3, 5, 4, 4 };
         private static readonly int[] FireMs    = { 400, 600, 300, 500 };
         private static readonly int[] SkillMs   = { 5000, 7000, 6000, 10000 };
@@ -116,7 +95,6 @@ namespace BotClient
         private volatile bool _running = true;
         private volatile bool _playing;
 
-        // 서버가 알려준 상태 (STATE)
         private readonly object _stateLock = new object();
         private Dictionary<int, (int x, int y, int hp, int maxHp, int ch, bool alive, bool inMatch)> _players = new();
         private long _lastStateTick = -1;
@@ -163,7 +141,6 @@ namespace BotClient
             await BrainLoopAsync();
         }
 
-        // ── TCP ──
         private async Task SendTcpAsync(object packet)
         {
             byte[] body = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(packet));
@@ -214,7 +191,7 @@ namespace BotClient
             int type = p.Value<int>("Type");
             switch (type)
             {
-                case 11: // WELCOME
+                case 11:
                     _playerId = p.Value<int>("PlayerId");
                     _token    = p.Value<int>("UdpToken");
                     Log(ConsoleColor.Green, p.Value<string>("Message") ?? "");
@@ -222,11 +199,11 @@ namespace BotClient
                     await SendTcpAsync(new { Type = 4, Ready = 1 });
                     break;
 
-                case 21: // 퇴장 · 거부
+                case 21:
                     if (_playerId == 0) Log(ConsoleColor.Yellow, p.Value<string>("Message") ?? "");
                     break;
 
-                case 22: // LOBBY
+                case 22:
                     if (_index == 0)
                     {
                         int cd = p.Value<int>("Countdown");
@@ -238,14 +215,14 @@ namespace BotClient
                     }
                     break;
 
-                case 40: // ROUND_START
+                case 40:
                     _playing = true;
                     lock (_stateLock) _holes.Clear();
                     if (_index == 0)
                         Log(ConsoleColor.Cyan, $"── {p.Value<int>("RoundNo")}판 시작 · {p.Value<string>("MapName")} · {p.Value<int>("Seconds")}초 · 참가 {p.Value<string>("Players")}");
                     break;
 
-                case 41: // ROUND_END
+                case 41:
                     _playing = false;
                     if (_index == 0)
                     {
@@ -259,18 +236,18 @@ namespace BotClient
                         Program.RoundsSeen++;
                         if (Program.RoundsToPlay > 0 && Program.RoundsSeen >= Program.RoundsToPlay)
                         {
-                            await Task.Delay(1500);   // 랭킹 패킷까지 받고
+                            await Task.Delay(1500);
                             Log(ConsoleColor.Cyan, $"{Program.RoundsSeen}판 끝 — 봇 종료");
                             Environment.Exit(0);
                         }
                     }
                     break;
 
-                case 42: // RANKING
+                case 42:
                     Log(ConsoleColor.Green, $"랭킹 {p.Value<int>("MyRank")}위 / {p.Value<int>("Total")}명 · 누적 {p.Value<int>("MyPoints")}점 (+{p.Value<int>("Gained")}) · TOP {p.Value<string>("Top")}");
                     break;
 
-                case 32: // HIT
+                case 32:
                     if (p.Value<int>("VictimId") == _playerId)
                     {
                         string blocked = p.Value<string>("Blocked") ?? "";
@@ -280,17 +257,17 @@ namespace BotClient
                     }
                     break;
 
-                case 33: // KILL
+                case 33:
                     if (_index == 0)
                         Log(ConsoleColor.Red, $"✖ {p.Value<string>("Victim")} 탈락 ← {p.Value<string>("Killer")} [{p.Value<string>("Cause")}] · 남은 {p.Value<int>("Alive")}명");
                     break;
 
-                case 30: // TAKEN
+                case 30:
                     if (p.Value<int>("PlayerId") == _playerId)
                         Log(ConsoleColor.Magenta, $"아이템 {new[] { "구급상자", "신발", "고추", "방패" }[Math.Clamp(p.Value<int>("ItemType"), 0, 3)]} 획득");
                     break;
 
-                case 36: // MAP_EVENT
+                case 36:
                 {
                     string kind = p.Value<string>("Kind") ?? "";
                     string cells = p.Value<string>("Cells") ?? "";
@@ -313,7 +290,6 @@ namespace BotClient
             }
         }
 
-        // ── UDP ──
         private async Task SendUdpAsync(string msg)
         {
             try { await _udp.SendToAsync(Encoding.UTF8.GetBytes(msg), SocketFlags.None, _server); } catch { }
@@ -341,7 +317,6 @@ namespace BotClient
                     if (!msg.StartsWith("STATE|")) continue;
 
                     var map = new Dictionary<int, (int, int, int, int, int, bool, bool)>();
-                    // STATE|틱|AckSeq|줄...  — 늦게 온 옛 패킷은 버림
                     string[] parts = msg.Split('|');
                     if (parts.Length < 3 || !long.TryParse(parts[1], out long tick) || tick <= _lastStateTick) continue;
                     _lastStateTick = tick;
@@ -359,7 +334,6 @@ namespace BotClient
             }
         }
 
-        // ── 생각 ──
         private async Task BrainLoopAsync()
         {
             long lastMove = 0, lastFire = 0, lastSkill = 0;
@@ -384,7 +358,6 @@ namespace BotClient
                 int dx = Math.Sign(target.x - me.x), dy = Math.Sign(target.y - me.y);
                 long now = clock.ElapsedMilliseconds;
 
-                // 같은 줄이면 쏘기
                 bool aligned = target.x == me.x || target.y == me.y || Math.Abs(target.x - me.x) == Math.Abs(target.y - me.y);
                 int dist = Math.Max(Math.Abs(target.x - me.x), Math.Abs(target.y - me.y));
                 if (!Program.Passive && aligned && dist <= 10 && now - lastFire >= FireMs[_character] + 20)
@@ -393,9 +366,6 @@ namespace BotClient
                     await SendUdpAsync($"FIRE|{_playerId}|{++_seq}|{dx}|{dy}");
                 }
 
-                // 스킬 — 캐릭터마다 쓸 만한 때에만 (쿨타임이 돌면 가끔)
-                //   토끼 : 너무 붙으면 반대쪽으로 깡총 · 곰 : 2칸 안이면 포효
-                //   여우 : 같은 줄이면 부채꼴    · 거북 : 체력이 반 아래이고 적이 가까우면 껍질
                 if (!Program.Passive && now - lastSkill > SkillMs[_character] + 100 && _rng.Next(100) < 25)
                 {
                     bool use = _character switch
@@ -414,9 +384,6 @@ namespace BotClient
                     }
                 }
 
-                // 움직이기 — 캐릭터마다 좋아하는 거리를 지킴 (사람이 하는 것처럼)
-                //   곰 : 붙으려 함 (포효) · 토끼 · 여우 : 상대가 더 느리면 거리를 벌리며 쏨 · 거북 : 중간
-                //   거리 안이면 같은 줄(가로 · 세로 · 대각선)에 서려고 옆으로 움직임
                 bool diag = dx != 0 && dy != 0;
                 int stepMs = (diag ? (StepTicks[_character] * 3 + 1) / 2 : StepTicks[_character]) * 33 + 10;
                 if (now - lastMove >= stepMs)
@@ -433,16 +400,15 @@ namespace BotClient
                     int ex = target.x - me.x, ey = target.y - me.y;
                     int mx, my;
                     if (Program.Passive || _rng.Next(100) < 15) { mx = _rng.Next(-1, 2); my = _rng.Next(-1, 2); }
-                    else if (dist < minD)  { mx = -dx; my = -dy; }                       // 물러나기
-                    else if (dist > maxD)  { mx = dx;  my = dy;  }                       // 다가가기
-                    else if (!aligned)                                                    // 줄 맞추기
+                    else if (dist < minD)  { mx = -dx; my = -dy; }
+                    else if (dist > maxD)  { mx = dx;  my = dy;  }
+                    else if (!aligned)
                     {
                         if (Math.Abs(ex) < Math.Abs(ey)) { mx = Math.Sign(ex); my = 0; }
                         else                             { mx = 0; my = Math.Sign(ey); }
                     }
-                    else { mx = 0; my = 0; }                                              // 줄 위면 서서 쏘기
+                    else { mx = 0; my = 0; }
 
-                    // 맵 끝 · 구멍이면 옆으로 비켜서 (가장자리는 자기장이 먼저 덮치니 가운데 쪽으로)
                     if (mx != 0 || my != 0)
                     {
                         int nx = me.x + mx, ny = me.y + my;

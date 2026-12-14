@@ -5,38 +5,10 @@ using System.Threading.Tasks;
 
 namespace AnimalFighterServer
 {
-    /// <summary>
-    /// ═══════════════════════════════════════════════
-    ///  저장 큐 — 게임 루프와 DB 를 떼어 놓는 곳
-    ///
-    ///  ── 왜 GameLoop 에서 바로 저장하면 안 되나 ──
-    ///
-    ///    틱 하나는 33ms 입니다.
-    ///    DB 저장은 빠르면 몇 ms, 느리면 수백 ms, DB 가 죽어 있으면 몇 초입니다.
-    ///
-    ///      틱 안에서 await MatchRepository.SaveAsync(...)
-    ///        → 저장이 끝날 때까지 다음 틱이 안 돕니다
-    ///        → 그동안 전원이 멈춥니다 (이동 · 아이템 · STATE 전부)
-    ///
-    ///  ── 그래서 이렇게 나눕니다 ──
-    ///
-    ///      GameLoop      판이 끝나면 결과를 큐에 "넣기만" 함   ← 1ms 도 안 걸림
-    ///      SaveQueue     따로 도는 작업자가 하나씩 꺼내 저장
-    ///
-    ///    6주차에 UdpServer(받기)와 GameLoop(판정)를 떼어 놓은 것과 같은 모양입니다.
-    ///
-    ///  ── Channel ──
-    ///
-    ///    ConcurrentQueue 와 비슷한데, "꺼낼 게 생길 때까지 기다리기" 를
-    ///    await 로 할 수 있습니다. 비어 있으면 작업자는 CPU 를 안 쓰고 잠듭니다.
-    /// ═══════════════════════════════════════════════
-    /// </summary>
     public class SaveQueue
     {
-        /// <summary>실패하면 몇 번까지 다시 시도할지</summary>
         private const int MAX_TRY = 3;
 
-        /// <summary>다시 시도하기 전에 기다리는 시간</summary>
         private const int RETRY_DELAY_MS = 2000;
 
         private readonly Channel<MatchRecord> _channel = Channel.CreateUnbounded<MatchRecord>();
@@ -49,36 +21,14 @@ namespace AnimalFighterServer
         public long Saved   => Interlocked.Read(ref _saved);
         public long Failed  => Interlocked.Read(ref _failed);
 
-        /// <summary>
-        /// 저장 요청 넣기 — GameLoop 가 부릅니다
-        ///
-        /// ★ await 가 없습니다. 넣고 바로 돌아갑니다.
-        /// </summary>
         public void Enqueue(MatchRecord match)
         {
             Interlocked.Increment(ref _pending);
             _channel.Writer.TryWrite(match);
         }
 
-        /// <summary>작업자 — 서버 시작 때 한 번 띄워 두면 계속 돕니다</summary>
         public async Task RunAsync()
         {
-            // ═══════════════════════════════════════
-            // [8주차 TODO 6 · 완성] 저장 작업자
-            //
-            //   await foreach (MatchRecord m in _channel.Reader.ReadAllAsync())
-            //   {
-            //       1. MatchRepository.SaveAsync(m) 를 부른다
-            //       2. 성공하면 "[저장] 3판 → matches.id 42 (2명)" 출력, _saved 증가
-            //       3. 실패하면(catch) 2초 쉬고 다시. MAX_TRY 번까지
-            //       4. 끝내 실패하면 "[저장 실패]" 출력, _failed 증가
-            //       5. 어느 쪽이든 _pending 감소
-            //   }
-            //
-            //   ★ 반드시 try/catch 로 감싸세요.
-            //     예외가 밖으로 새면 작업자가 조용히 죽고,
-            //     서버는 멀쩡해 보이는데 그 뒤로는 아무것도 저장되지 않습니다.
-            // ═══════════════════════════════════════
             await foreach (MatchRecord m in _channel.Reader.ReadAllAsync())
             {
                 bool ok = false;
@@ -96,10 +46,8 @@ namespace AnimalFighterServer
                         Interlocked.Increment(ref _saved);
                         ok = true;
 
-                        // ── 9주차 : MySQL 에 저장된 "뒤에" Redis 랭킹 갱신 ──
                         await UpdateRankingAsync(m);
 
-                        // ── 10주차 : 판 로그를 MongoDB 에 (matches.id 로 두 DB 를 잇습니다) ──
                         await SaveLogAsync(m, matchId);
                     }
                     catch (Exception ex)
@@ -125,29 +73,12 @@ namespace AnimalFighterServer
             }
         }
 
-        /// <summary>
-        /// [10주차] 판 로그를 MongoDB 에 저장
-        ///
-        /// ★ 판 결과(누가 몇 점)의 원본은 MySQL, 판 안의 사건(언제 무엇을 먹었나)의 원본은 MongoDB.
-        ///   사건 기록은 MySQL 에 없으니 Redis 처럼 "다시 채우기" 는 못 합니다.
-        ///   대신 잃어도 게임 · 랭킹 · 판 결과는 멀쩡합니다 — 그래서 실패해도 로그만 남기고 넘어갑니다.
-        ///
-        /// ★ 9주차와 같은 규칙 : 예외는 이 함수 안에서 다 잡는다
-        ///   (밖으로 새면 재시도 루프가 "저장 실패" 로 착각합니다)
-        /// </summary>
         private static async Task SaveLogAsync(MatchRecord m, long matchId)
         {
             if (!MongoStore.IsAvailable) return;
 
             try
             {
-                // ═══════════════════════════════════════
-                // TODO 5 : 판 로그 저장
-                //
-                //   1. MatchLog log = MatchLog.From(m, matchId);        ← 완성본 (MatchRecord → 문서)
-                //   2. await MatchLogRepository.InsertAsync(log);        ← TODO 2
-                //   3. 서버 로그 : "[로그] 3판 → MongoDB (사건 12개 · _id 6b09…)"
-                // ═══════════════════════════════════════
                 MatchLog log = MatchLog.From(m, matchId);
                 await MatchLogRepository.InsertAsync(log);
                 Console.WriteLine($"[로그] {m.RoundNo}판 → MongoDB (사건 {log.Events.Count}개 · _id {log.Id})");
@@ -158,7 +89,6 @@ namespace AnimalFighterServer
             }
             catch (MongoDB.Driver.MongoWriteException ex) when (ex.WriteError.Category == MongoDB.Driver.ServerErrorCategory.DuplicateKey)
             {
-                // 같은 match_id 가 이미 있음 — 8주차 1062 와 같은 상황. 이미 저장된 것이니 넘어갑니다.
                 Console.WriteLine($"[로그] {m.RoundNo}판 로그는 이미 있습니다 (match_id {matchId} · 11000)");
             }
             catch (Exception ex)
@@ -169,15 +99,6 @@ namespace AnimalFighterServer
             }
         }
 
-        /// <summary>
-        /// [9주차] 판 저장 뒤 Redis 랭킹 반영 + 참가자 각자에게 RANKING 패킷
-        ///
-        ///   ★ 순서 : MySQL 먼저, Redis 나중 (원본이 먼저 바뀌어야 합니다)
-        ///   ★ Redis 가 죽어 있어도 판은 이미 저장됐습니다. 여기서 예외를 밖으로 던지지 않습니다.
-        ///     던지면 재시도 루프가 "저장 실패" 로 착각해서 같은 판을 또 저장합니다.
-        ///
-        ///   RANKING 패킷 → 클라이언트 결과 화면의 "전체 랭킹 TOP 5 · 내 순위"
-        /// </summary>
         private static async Task UpdateRankingAsync(MatchRecord m)
         {
             try
@@ -195,12 +116,11 @@ namespace AnimalFighterServer
                     total   = await RankingCache.CountAsync();
                     topText = string.Join("|", top.ConvertAll(t => $"{t.Rank},{t.Nickname},{t.Score}"));
 
-                    long today = await StatsCache.CountMatchAsync();       // 오늘 판 수 (INCR)
+                    long today = await StatsCache.CountMatchAsync();
                     Console.WriteLine($"[통계] 오늘 {today}번째 판 (Redis af:stats:matches)");
                 }
                 else if (Db.IsAvailable)
                 {
-                    // Redis 가 없으면 MySQL 로 대신 (느리지만 됩니다)
                     var top = await RankingRepository.TopAsync(5);
                     topText = string.Join("|", top.ConvertAll(t => $"{top.IndexOf(t) + 1},{t.Nickname},{t.TotalPoints}"));
                 }
@@ -213,7 +133,6 @@ namespace AnimalFighterServer
                     if (log.Length > 0) log.Append(" · ");
                     log.Append($"{e.Nickname} {(rank?.ToString() ?? "-")}위({e.TotalPointsAfter}점)");
 
-                    // 접속 중이면 본인에게 알림 (접속 번호가 아니라 DB id 로 찾음)
                     ClientSession? s = GameServer.Instance.FindSessionByDbId(e.PlayerId);
                     if (s != null)
                     {

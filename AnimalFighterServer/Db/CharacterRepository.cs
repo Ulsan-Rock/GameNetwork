@@ -5,15 +5,6 @@ using MySqlConnector;
 
 namespace AnimalFighterServer
 {
-    /// <summary>
-    /// [애니멀 파이터] 캐릭터 스탯 — 원본은 MySQL characters 테이블
-    ///
-    ///   기획자가 "곰 HP 150 → 140" 을 바꾸고 싶을 때 코드를 다시 빌드하지 않고
-    ///   UPDATE characters SET max_hp = 140 WHERE code = 'BEAR'; 후 서버만 다시 켜면 됩니다.
-    ///
-    ///   ★ DB 가 없거나 값이 이상하면 GameRules.DefaultCharacters 를 그대로 씁니다.
-    ///     (기준 정보 하나 못 읽었다고 서버가 안 뜨면 안 됩니다)
-    /// </summary>
     public static class CharacterRepository
     {
         public static async Task<bool> LoadAsync()
@@ -47,7 +38,6 @@ namespace AnimalFighterServer
                     });
                 }
 
-                // 번호(0~3)는 클라이언트와 약속한 순서 — 코드(RABBIT …)로 맞춥니다
                 var table = new CharacterStat[GameRules.DefaultCharacters.Length];
                 for (int i = 0; i < table.Length; i++)
                 {

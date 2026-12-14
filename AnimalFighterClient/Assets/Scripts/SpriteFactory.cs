@@ -2,18 +2,11 @@ using UnityEngine;
 
 namespace AnimalFighter
 {
-    /// <summary>
-    /// 코드로 스프라이트를 만들어주는 유틸리티
-    ///
-    /// 프리팹이나 이미지 파일 없이 원/사각형을 그립니다.
-    /// 덕분에 압축만 풀면 바로 실행됩니다.
-    /// </summary>
     public static class SpriteFactory
     {
         private static Sprite _circleSprite;
         private static Sprite _squareSprite;
 
-        /// <summary>원형 스프라이트 (플레이어, 아이템용)</summary>
         public static Sprite Circle
         {
             get
@@ -24,7 +17,6 @@ namespace AnimalFighter
             }
         }
 
-        /// <summary>사각형 스프라이트 (배경, 격자용)</summary>
         public static Sprite Square
         {
             get
@@ -35,9 +27,6 @@ namespace AnimalFighter
             }
         }
 
-        // ─────────────────────────────────────────
-        // 원 그리기
-        // ─────────────────────────────────────────
         private static Sprite CreateCircle(int size)
         {
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
@@ -54,7 +43,6 @@ namespace AnimalFighter
                     float dy = y + 0.5f - center;
                     float dist = Mathf.Sqrt(dx * dx + dy * dy);
 
-                    // 가장자리 부드럽게 (안티앨리어싱)
                     float alpha = Mathf.Clamp01(radius - dist);
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                 }
@@ -65,9 +53,6 @@ namespace AnimalFighter
                 new Vector2(0.5f, 0.5f), size);
         }
 
-        // ─────────────────────────────────────────
-        // 사각형 그리기
-        // ─────────────────────────────────────────
         private static Sprite CreateSquare()
         {
             Texture2D tex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
@@ -82,9 +67,6 @@ namespace AnimalFighter
                 new Vector2(0.5f, 0.5f), 4);
         }
 
-        // ─────────────────────────────────────────
-        // 헬퍼: 스프라이트 오브젝트 생성
-        // ─────────────────────────────────────────
         public static GameObject CreateSpriteObject(
             string name, Sprite sprite, Color color,
             Vector3 position, float scale, int sortingOrder, Transform parent = null)

@@ -4,21 +4,6 @@ using MySqlConnector;
 
 namespace AnimalFighterServer
 {
-    /// <summary>
-    /// 랭킹 — MySQL 에서 (8주차)
-    ///
-    ///  SQL   SELECT nickname, total_points, games_played, wins, total_kills
-    ///        FROM players
-    ///        ORDER BY total_points DESC, id
-    ///        LIMIT 10
-    ///
-    ///  ★ 인덱스 idx_rank (total_points DESC, id) 가 있어야 10줄만 읽습니다.
-    ///    정렬 방향이 섞이면(DESC · ASC) 인덱스를 못 써서 전체를 읽고 정렬합니다. (9주차 정정)
-    ///
-    ///  ★ TOP 10 은 MySQL 로도 빠르지만 "내 순위" 는 나보다 위인 사람을 전부 세야 해서 무겁습니다.
-    ///    그래서 실시간 순위는 Redis Sorted Set 이 맡고 (RankingCache), 이 클래스는
-    ///    Redis 가 없을 때 대신 읽기 · Redis 를 다시 채우기 용도입니다.
-    /// </summary>
     public static class RankingRepository
     {
         public class RankRow
@@ -36,7 +21,6 @@ namespace AnimalFighterServer
             public int    TotalPoints { get; set; }
         }
 
-        /// <summary>Redis 랭킹을 다시 채울 때 — 한 판이라도 한 사람 전부</summary>
         public static async Task<List<PointRow>> AllPointsAsync()
         {
             var list = new List<PointRow>();
@@ -57,7 +41,6 @@ namespace AnimalFighterServer
             return list;
         }
 
-        /// <summary>TOP N — 여러 줄 읽기 (8주차 : reader 를 List 로 옮겨 담아 돌려줌)</summary>
         public static async Task<List<RankRow>> TopAsync(int n)
         {
             var list = new List<RankRow>();

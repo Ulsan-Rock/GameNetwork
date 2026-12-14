@@ -3,24 +3,8 @@ using System.Linq;
 
 namespace AnimalFighterServer
 {
-    /// <summary>
-    /// ═══════════════════════════════════════════════
-    ///  [애니멀 파이터] 전투 — 발사 · 스킬 · 총알 · 피격 · 탈락
-    ///
-    ///  ★ 전부 서버 판정입니다 (6주차 서버 권위)
-    ///
-    ///    클라이언트가 보내는 것    FIRE|id|seq|dx|dy   "이쪽으로 쏠래"
-    ///    서버가 정하는 것          쏠 수 있나(쿨타임) · 총알 위치 · 맞았나 · 피해 · 탈락
-    ///
-    ///  클라이언트가 "맞았다" 를 보내는 구조라면
-    ///  패킷 한 줄로 맵 반대편의 적을 쓰러뜨릴 수 있습니다.
-    /// ═══════════════════════════════════════════════
-    /// </summary>
     public partial class GameLoop
     {
-        // ═══════════════════════════════════════
-        // 3-1. 쏠래 · 스킬 쓸래 꺼내 쓰기
-        // ═══════════════════════════════════════
         private void ProcessActions()
         {
             foreach (var s in _participants)
@@ -30,7 +14,6 @@ namespace AnimalFighterServer
                 bool shelled = _tick < s.InvincibleUntil;
                 CharacterStat c = GameRules.Character(s.Character);
 
-                // ── 스킬 ──
                 if (s.PendingSkill)
                 {
                     s.PendingSkill = false;
@@ -41,7 +24,6 @@ namespace AnimalFighterServer
                     }
                 }
 
-                // ── 발사 ──
                 if (s.PendingFire)
                 {
                     if (shelled) { s.PendingFire = false; continue; }
@@ -55,13 +37,11 @@ namespace AnimalFighterServer
                         if (dx == 0 && dy == 0) { dx = s.FacingDx; dy = s.FacingDy; }
                         if (dx == 0 && dy == 0) dx = 1;
 
-                        // 쏜 쪽을 바라보게 (다른 사람 화면에서도 그쪽을 보고 쏘는 모습)
                         s.FacingDx = dx;
                         s.FacingDy = dy;
 
                         SpawnBullet(s, dx, dy, Damage(s, c));
                     }
-                    // 쿨타임이 조금 남았으면 다음 틱에 쏘도록 그대로 둡니다 (FIRE_GRACE_TICKS)
                 }
             }
         }
@@ -77,14 +57,12 @@ namespace AnimalFighterServer
             int sx = owner != null ? owner.X : fromX;
             int sy = owner != null ? owner.Y : fromY;
 
-            // 같은 칸에 겹쳐 선 적 — 총알이 앞 칸에서 시작하므로 그냥 두면 절대 안 맞습니다 (바로 명중)
             if (owner != null)
             {
                 ClientSession? overlap = _participants.FirstOrDefault(p => p != owner && p.Alive && p.X == sx && p.Y == sy);
                 if (overlap != null) { Hit(overlap, owner, damage, cause); return; }
             }
 
-            // 쏜 사람 바로 앞 칸에서 시작
             int x = sx + dx, y = sy + dy;
             if (!GameRules.Inside(x, y)) return;
 
@@ -101,14 +79,8 @@ namespace AnimalFighterServer
             });
         }
 
-        // ═══════════════════════════════════════
-        // 3-2. 스킬
-        // ═══════════════════════════════════════
         private void UseSkill(ClientSession s, CharacterStat c)
         {
-            // 방향 : SKILL 패킷에 실려 온 방향 (클라이언트가 지금 보고 있는 쪽) → 없으면 마지막으로 걸은 쪽
-            //   걸음은 쿨타임 때문에 한두 틱 늦게 반영되므로,
-            //   "왼쪽 누르고 바로 Shift" 를 해도 서버 기준으로는 아직 오른쪽을 보고 있을 수 있습니다.
             int fdx = s.SkillDx, fdy = s.SkillDy;
             if (fdx == 0 && fdy == 0) { fdx = s.FacingDx; fdy = s.FacingDy; }
             if (fdx == 0 && fdy == 0) fdx = 1;
@@ -117,7 +89,7 @@ namespace AnimalFighterServer
 
             switch (c.Index)
             {
-                case 0: // 토끼 — 깡총 : 바라보는 방향으로 최대 3칸 (구멍 · 맵 끝 앞에서 멈춤)
+                case 0:
                 {
                     int x = s.X, y = s.Y;
                     for (int i = 0; i < GameRules.BLINK_CELLS; i++)
@@ -131,7 +103,7 @@ namespace AnimalFighterServer
                     break;
                 }
 
-                case 1: // 곰 — 포효 : 2칸 안(5x5)의 적 모두에게 피해
+                case 1:
                 {
                     foreach (var e in _participants)
                     {
@@ -142,7 +114,7 @@ namespace AnimalFighterServer
                     break;
                 }
 
-                case 2: // 여우 — 부채꼴 : 3방향 동시 발사
+                case 2:
                 {
                     int dmg = Damage(s, c);
                     SpawnBullet(s, fdx, fdy, dmg);
@@ -153,7 +125,7 @@ namespace AnimalFighterServer
                     break;
                 }
 
-                case 3: // 거북 — 껍질 : 2초 무적, 그동안 이동 · 발사 불가
+                case 3:
                     s.InvincibleUntil = _tick + GameRules.SHELL_TICKS;
                     break;
             }
@@ -166,15 +138,6 @@ namespace AnimalFighterServer
             });
         }
 
-        // ═══════════════════════════════════════
-        // 3-3. 총알 이동 + 충돌
-        //
-        //   ① 차례가 된 총알을 한 칸씩 옮김 (2틱에 한 칸)
-        //   ② 총알이 있는 칸에 적이 있으면 명중
-        //   ③ 서로 엇갈려 지나간 경우도 명중
-        //        총알 A→B, 사람 B→A 가 같은 틱에 일어나면 둘 다 "같은 칸" 에 있던 적이 없습니다.
-        //        이전 칸을 기억해 두었다가 잡습니다.
-        // ═══════════════════════════════════════
         private void MoveBullets()
         {
             for (int i = _bullets.Count - 1; i >= 0; i--)
@@ -213,11 +176,6 @@ namespace AnimalFighterServer
             }
         }
 
-        // ═══════════════════════════════════════
-        // 3-4. 피격
-        //
-        //   막는 순서 : 껍질(무적) → 방패(1회) → 피해 감소(거북 20%, 반올림)
-        // ═══════════════════════════════════════
         private void Hit(ClientSession victim, ClientSession? attacker, int baseDamage, string cause)
         {
             if (!victim.Alive) return;
@@ -277,9 +235,6 @@ namespace AnimalFighterServer
             _         => "맵",
         };
 
-        // ═══════════════════════════════════════
-        // 3-5. 탈락
-        // ═══════════════════════════════════════
         private void Eliminate(ClientSession victim, ClientSession? killer, string cause)
         {
             if (!victim.Alive) return;

@@ -3,18 +3,6 @@ using UnityEngine;
 
 namespace AnimalFighter
 {
-    /// <summary>
-    /// 도트 그래픽 불러오기
-    ///
-    ///   그림 : Assets/Resources/PixelArt/*.png  (tools/pixelart/make_pixelart.py 가 한 점씩 찍어서 만든 것)
-    ///          못 찾으면 StreamingAssets/PixelArt/*.png 에서 (Build 폴더의 실행 파일)
-    ///   크기 : 16 x 16 픽셀 = 맵 한 칸 (총알은 8 x 8 = 반 칸)
-    ///
-    ///   ★ 흐릿해지지 않게 점 필터(Point)로 바꾸고, 스프라이트도 여기서 직접 만듭니다.
-    ///     가져오기 설정이 어떻게 되어 있든 똑같이 보이게 하려고요.
-    ///
-    ///   그림을 못 찾으면 null — 그때는 예전처럼 원 · 네모로 그립니다 (게임은 그대로 됨).
-    /// </summary>
     public static class PixelArt
     {
         public const float PIXELS_PER_CELL = 16f;
@@ -24,7 +12,6 @@ namespace AnimalFighter
         private static readonly Dictionary<string, Sprite> _cache = new Dictionary<string, Sprite>();
         private static int _available = -1;
 
-        /// <summary>도트 그래픽을 쓸 수 있나 (그림 하나를 시험 삼아 읽어 봄)</summary>
         public static bool Available
         {
             get
@@ -58,11 +45,6 @@ namespace AnimalFighter
             return sprite;
         }
 
-        /// <summary>
-        /// 실행 파일 옆 폴더에서 PNG 읽기 — AnimalFighter_Data/StreamingAssets/PixelArt/이름.png
-        ///   Unity 에디터에서 빌드하면 Resources 안에 들어가지만,
-        ///   이미 빌드된 플레이어에 코드만 바꿔 넣은 실행 파일(Build 폴더)은 그림을 여기서 읽습니다.
-        /// </summary>
         private static Texture2D LoadFromStreamingAssets(string name)
         {
             try
@@ -82,12 +64,6 @@ namespace AnimalFighter
             }
         }
 
-        /// <summary>
-        /// 캐릭터 그림 — 바라보는 방향 · 걷는 프레임
-        ///   옆 그림은 오른쪽을 보고 있어서, 왼쪽은 뒤집어(flip) 씁니다.
-        ///   대각선은 옆 그림으로.
-        /// </summary>
-        // 캐릭터 그림은 매 프레임 쓰므로 이름 문자열을 만들지 않고 배열에 담아 둠 [캐릭터, 방향, 프레임]
         private static readonly string[] Views = { "down", "up", "side" };
         private static readonly Sprite[] _charSprites = new Sprite[4 * 3 * 2];
         private static readonly bool[]   _charLoaded  = new bool[4 * 3 * 2];
@@ -126,11 +102,9 @@ namespace AnimalFighter
             }
         }
 
-        /// <summary>총알 — 쏜 사람 캐릭터마다 다름 (0 = 맵 총알)</summary>
         public static Sprite Projectile(int ownerCharacter)
             => ownerCharacter < 0 ? Get("proj_env") : Get($"proj_{CharCodes[Mathf.Clamp(ownerCharacter, 0, 3)]}");
 
-        /// <summary>맵마다 바닥 · 벽 (0 자기장 = 풀밭 · 1 총알 난사 = 돌바닥 · 2 땅 붕괴 = 흙)</summary>
         public static string Theme(int mapKind)
         {
             switch (mapKind)
@@ -141,7 +115,6 @@ namespace AnimalFighter
             }
         }
 
-        /// <summary>칸마다 바닥 무늬를 섞되, 같은 칸은 항상 같은 무늬 (꽃 타일은 가끔)</summary>
         public static Sprite Floor(string theme, int x, int y)
         {
             int h = (x * 73856093) ^ (y * 19349663);

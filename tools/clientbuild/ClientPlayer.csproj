@@ -1,9 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!--
-    Unity 에디터 없이 클라이언트 스크립트(Assets/Scripts)를 Assembly-CSharp.dll 로 컴파일
-      dotnet build tools/clientbuild/ClientPlayer.csproj -c Release -p:UnityManaged=<플레이어>_Data/Managed
-    UnityManaged : 같은 버전(6000.0.23f1) Unity Windows 플레이어 빌드의 Managed 폴더
-  -->
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>9.0</LangVersion>

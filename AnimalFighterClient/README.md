@@ -11,7 +11,7 @@
 | `GameManager.cs` | 시작 · 키 입력 · 이동 예측과 보정 (6주차) |
 | `GameManager.Net.cs` | 서버 패킷 처리 — TCP 사건 · UDP 상태 |
 | `GameManager.View.cs` | 맵 · 자기장 · 구멍 · 캐릭터 · 총알 · 아이템 · 효과, 보간 (5주차) |
-| `GameManager.UI.cs` | 로그인 · 캐릭터 선택(대기실) · 결과/랭킹 · 내 정보 · 점수판 · 킬 피드 · 채팅 (배치 그림은 파일 맨 위 주석) |
+| `GameManager.UI.cs` | 로그인 · 캐릭터 선택(대기실) · 결과/랭킹 · 내 정보 · 점수판 · 킬 피드 · 채팅 |
 | `NetworkClient.cs` | TCP — 길이 머리말 + JSON (3주차) |
 | `UdpNetworkClient.cs` | UDP — HELLO · MOVE · FIRE · SKILL 보내기, STATE · BULLETS · ITEMS 받기 (늦게 온 옛 패킷 버림) |
 | `GameConfig.cs` | 서버와 같아야 하는 수치 (걸음 틱 · 발사 쿨타임 · 대각선 보정) + 캐릭터 선택 화면에 보여 줄 능력치 |

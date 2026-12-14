@@ -2,12 +2,6 @@ using UnityEngine;
 
 namespace AnimalFighter
 {
-    /// <summary>
-    /// 내 캐릭터 상태 (클라이언트가 예측하는 값)
-    ///
-    /// ★ X · Y 는 "예측" 입니다. 진짜 위치는 서버 STATE 가 알려줍니다.
-    ///   Hp · 버프 · 생존 여부는 예측하지 않고 서버 값을 그대로 씁니다.
-    /// </summary>
     public class PlayerState
     {
         public int    PlayerId  { get; set; }

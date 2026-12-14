@@ -1,21 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-애니멀 파이터 도트 그래픽 만들기
-
-  python tools/pixelart/make_pixelart.py
-
-모든 그림을 코드로 한 점씩 찍습니다 (16x16 · 8x8).
-결과는 Unity 프로젝트의 Assets/Resources/PixelArt/ 에 PNG 로 저장되고,
-README 용 미리보기는 docs/pixelart_preview.png 에 저장됩니다.
-
-  캐릭터   char_{rabbit|bear|fox|turtle}_{down|up|side}_{0|1}.png   (side 는 오른쪽, 왼쪽은 뒤집어서 씀)
-           char_turtle_shell.png · char_ghost.png
-  총알     proj_{rabbit|bear|fox|turtle|env}.png   (8x8)
-  아이템   item_{heal|shoes|chili|shield}.png
-  타일     tile_{grass|stone|dirt}_{0..3}.png · wall_{grass|stone|dirt}.png
-           tile_hole.png · tile_crack.png · tile_storm.png
-  기타     shadow.png · marker.png · bubble.png
-"""
 import os
 import random
 from PIL import Image
@@ -109,7 +91,6 @@ class Canvas:
             self.out[y][x] = True
 
     def shade(self, dark=0.18, light=0.14):
-        """아래쪽 가장자리는 어둡게, 위쪽 가장자리는 밝게 — 입체감"""
         new = [row[:] for row in self.px]
         for y in range(self.h):
             for x in range(self.w):
@@ -142,22 +123,18 @@ class Canvas:
         return img
 
 
-SPRITES = {}   # 이름 → Image
+SPRITES = {}
 
 
 def save(name, canvas):
     SPRITES[name] = canvas.image() if isinstance(canvas, Canvas) else canvas
 
 
-# ═══════════════════════════════════════════════
-#  캐릭터
-# ═══════════════════════════════════════════════
 EYE = hexc("#1b1416")
 WHITE = hexc("#ffffff")
 
 
 def feet(c, frame, color, xs=(5.5, 10.5), y=13.6):
-    """발 두 개 — frame 1 은 한쪽 발을 들어 걷는 느낌"""
     l, r = xs
     if frame == 0:
         c.ellipse(l, y, 1.4, 1.0, color)
@@ -167,7 +144,6 @@ def feet(c, frame, color, xs=(5.5, 10.5), y=13.6):
         c.ellipse(r - 0.6, y, 1.4, 1.0, color)
 
 
-# ── 토끼 ──
 R_BODY = hexc("#f5efe6")
 R_SHADE = hexc("#d9cbbd")
 R_PINK = hexc("#f4a6b8")
@@ -177,11 +153,11 @@ R_NOSE = hexc("#e8657f")
 def rabbit(view, frame):
     c = Canvas()
     if view in ("down", "up"):
-        c.ellipse(5.6, 3.6, 1.35, 3.4, R_BODY)          # 귀
+        c.ellipse(5.6, 3.6, 1.35, 3.4, R_BODY)
         c.ellipse(10.4, 3.6, 1.35, 3.4, R_BODY)
         feet(c, frame, R_SHADE, (5.8, 10.2), 13.8)
-        c.ellipse(8, 11.4, 4.0, 2.9, R_BODY)            # 몸
-        c.ellipse(8, 7.6, 4.6, 3.6, R_BODY)             # 머리
+        c.ellipse(8, 11.4, 4.0, 2.9, R_BODY)
+        c.ellipse(8, 7.6, 4.6, 3.6, R_BODY)
         c.outline()
         c.shade()
         if view == "down":
@@ -192,15 +168,15 @@ def rabbit(view, frame):
             c.set(7, 8, R_NOSE); c.set(8, 8, R_NOSE)
             c.set(4, 9, R_PINK); c.set(11, 9, R_PINK)
         else:
-            c.ellipse(8, 12.6, 1.3, 1.0, WHITE)         # 꼬리
+            c.ellipse(8, 12.6, 1.3, 1.0, WHITE)
             c.set(8, 12, lighter(WHITE, 0))
-    else:  # side — 오른쪽을 봄
-        c.ellipse(7.2, 3.4, 1.3, 3.3, R_BODY)           # 귀 (뒤)
-        c.ellipse(9.0, 3.2, 1.3, 3.2, R_BODY)           # 귀 (앞)
+    else:
+        c.ellipse(7.2, 3.4, 1.3, 3.3, R_BODY)
+        c.ellipse(9.0, 3.2, 1.3, 3.2, R_BODY)
         feet(c, frame, R_SHADE, (6.0, 9.6), 13.8)
-        c.ellipse(7.0, 11.2, 4.4, 2.9, R_BODY)          # 몸
-        c.ellipse(9.4, 7.6, 3.8, 3.4, R_BODY)           # 머리
-        c.ellipse(2.8, 10.6, 1.3, 1.2, WHITE)           # 꼬리
+        c.ellipse(7.0, 11.2, 4.4, 2.9, R_BODY)
+        c.ellipse(9.4, 7.6, 3.8, 3.4, R_BODY)
+        c.ellipse(2.8, 10.6, 1.3, 1.2, WHITE)
         c.outline()
         c.shade()
         for y in (1, 2, 3, 4):
@@ -211,7 +187,6 @@ def rabbit(view, frame):
     return c
 
 
-# ── 곰 ──
 B_BODY = hexc("#9b6a43")
 B_DARK = hexc("#6e4529")
 B_MUZ = hexc("#e2c49b")
@@ -220,37 +195,36 @@ B_MUZ = hexc("#e2c49b")
 def bear(view, frame):
     c = Canvas()
     if view in ("down", "up"):
-        c.ellipse(4.4, 3.6, 1.9, 1.9, B_BODY)           # 귀
+        c.ellipse(4.4, 3.6, 1.9, 1.9, B_BODY)
         c.ellipse(11.6, 3.6, 1.9, 1.9, B_BODY)
         feet(c, frame, B_DARK, (5.4, 10.6), 13.9)
-        c.ellipse(8, 11.4, 5.2, 3.1, B_BODY)            # 몸 (크게)
-        c.ellipse(8, 7.4, 5.0, 3.9, B_BODY)             # 머리
+        c.ellipse(8, 11.4, 5.2, 3.1, B_BODY)
+        c.ellipse(8, 7.4, 5.0, 3.9, B_BODY)
         c.outline()
         c.shade()
         if view == "down":
-            c.set(4, 3, B_MUZ); c.set(11, 3, B_MUZ)     # 귀 안쪽
-            c.ellipse(8, 9.0, 2.2, 1.5, B_MUZ)          # 주둥이
-            c.set(7, 8, EYE); c.set(8, 8, EYE)          # 코
-            c.set(5, 6, EYE); c.set(10, 6, EYE)         # 눈
+            c.set(4, 3, B_MUZ); c.set(11, 3, B_MUZ)
+            c.ellipse(8, 9.0, 2.2, 1.5, B_MUZ)
+            c.set(7, 8, EYE); c.set(8, 8, EYE)
+            c.set(5, 6, EYE); c.set(10, 6, EYE)
             c.set(7, 9, B_DARK); c.set(8, 9, B_DARK) if False else None
         else:
-            c.ellipse(8, 12.4, 1.2, 1.0, B_DARK)        # 꼬리
+            c.ellipse(8, 12.4, 1.2, 1.0, B_DARK)
     else:
-        c.ellipse(7.2, 3.6, 1.8, 1.8, B_BODY)           # 귀
+        c.ellipse(7.2, 3.6, 1.8, 1.8, B_BODY)
         feet(c, frame, B_DARK, (5.6, 9.8), 13.9)
         c.ellipse(6.8, 11.2, 5.0, 3.0, B_BODY)
         c.ellipse(9.2, 7.4, 4.2, 3.7, B_BODY)
-        c.ellipse(12.6, 8.4, 1.9, 1.5, B_BODY)          # 주둥이 앞으로
+        c.ellipse(12.6, 8.4, 1.9, 1.5, B_BODY)
         c.outline()
         c.shade()
         c.set(7, 3, B_MUZ)
         c.ellipse(12.8, 8.6, 1.4, 1.0, B_MUZ)
-        c.set(14, 8, EYE)                               # 코
-        c.set(10, 6, EYE)                               # 눈
+        c.set(14, 8, EYE)
+        c.set(10, 6, EYE)
     return c
 
 
-# ── 여우 ──
 F_BODY = hexc("#ef7a2a")
 F_LIGHT = hexc("#fff3e3")
 F_DARK = hexc("#3a2620")
@@ -260,43 +234,42 @@ def fox(view, frame):
     c = Canvas()
     if view in ("down", "up"):
         if view == "down":
-            c.ellipse(13.0, 11.0, 2.0, 2.6, F_BODY)     # 꼬리가 옆으로 보임
-        c.tri([(3.0, 6.0), (4.6, 0.8), (7.0, 4.6)], F_BODY)     # 귀
+            c.ellipse(13.0, 11.0, 2.0, 2.6, F_BODY)
+        c.tri([(3.0, 6.0), (4.6, 0.8), (7.0, 4.6)], F_BODY)
         c.tri([(13.0, 6.0), (11.4, 0.8), (9.0, 4.6)], F_BODY)
         feet(c, frame, F_DARK, (5.8, 10.2), 13.9)
         c.ellipse(8, 11.4, 3.8, 2.9, F_BODY)
         c.ellipse(8, 7.4, 4.8, 3.5, F_BODY)
         if view == "up":
-            c.ellipse(8, 12.8, 2.2, 2.2, F_BODY)        # 꼬리 (뒤)
+            c.ellipse(8, 12.8, 2.2, 2.2, F_BODY)
         c.outline()
         c.shade()
-        c.set(4, 2, F_DARK); c.set(11, 2, F_DARK)       # 귀 끝
+        c.set(4, 2, F_DARK); c.set(11, 2, F_DARK)
         if view == "down":
-            c.ellipse(8, 9.0, 3.0, 1.6, F_LIGHT)        # 흰 뺨
-            c.ellipse(8, 11.8, 2.0, 1.8, F_LIGHT)       # 흰 가슴
+            c.ellipse(8, 9.0, 3.0, 1.6, F_LIGHT)
+            c.ellipse(8, 11.8, 2.0, 1.8, F_LIGHT)
             c.set(5, 7, EYE); c.set(10, 7, EYE)
-            c.set(7, 9, EYE); c.set(8, 9, EYE)          # 코
+            c.set(7, 9, EYE); c.set(8, 9, EYE)
             c.set(13, 9, F_LIGHT) if False else None
         else:
-            c.set(8, 14, F_LIGHT); c.set(7, 14, F_LIGHT)    # 꼬리 끝
+            c.set(8, 14, F_LIGHT); c.set(7, 14, F_LIGHT)
     else:
-        c.ellipse(2.8, 9.6, 2.2, 2.6, F_BODY)           # 꼬리
-        c.tri([(8.2, 5.4), (9.2, 0.8), (11.4, 4.6)], F_BODY)    # 귀
+        c.ellipse(2.8, 9.6, 2.2, 2.6, F_BODY)
+        c.tri([(8.2, 5.4), (9.2, 0.8), (11.4, 4.6)], F_BODY)
         feet(c, frame, F_DARK, (6.0, 9.6), 13.9)
         c.ellipse(7.0, 11.2, 4.0, 2.7, F_BODY)
         c.ellipse(9.6, 7.4, 3.6, 3.2, F_BODY)
-        c.tri([(11.0, 6.4), (15.4, 8.6), (11.0, 9.8)], F_BODY)  # 주둥이
+        c.tri([(11.0, 6.4), (15.4, 8.6), (11.0, 9.8)], F_BODY)
         c.outline()
         c.shade()
         c.set(9, 2, F_DARK)
-        c.set(1, 8, F_LIGHT); c.set(1, 9, F_LIGHT); c.set(2, 7, F_LIGHT)   # 꼬리 끝
-        c.ellipse(11.4, 9.2, 2.0, 1.0, F_LIGHT)         # 흰 턱
-        c.set(14, 8, EYE)                               # 코
-        c.set(11, 6, EYE)                               # 눈
+        c.set(1, 8, F_LIGHT); c.set(1, 9, F_LIGHT); c.set(2, 7, F_LIGHT)
+        c.ellipse(11.4, 9.2, 2.0, 1.0, F_LIGHT)
+        c.set(14, 8, EYE)
+        c.set(11, 6, EYE)
     return c
 
 
-# ── 거북 ──
 T_SKIN = hexc("#8fd16a")
 T_SHELL = hexc("#3f8a3a")
 T_RIM = hexc("#c9a35a")
@@ -307,15 +280,15 @@ def turtle(view, frame):
     c = Canvas()
     if view in ("down", "up"):
         feet(c, frame, T_SKIN, (4.4, 11.6), 12.8)
-        c.ellipse(4.0, 9.0, 1.4, 1.2, T_SKIN)           # 앞발
+        c.ellipse(4.0, 9.0, 1.4, 1.2, T_SKIN)
         c.ellipse(12.0, 9.0, 1.4, 1.2, T_SKIN)
         if view == "down":
-            c.ellipse(8, 10.2, 5.4, 4.2, T_SHELL)       # 등껍질
-            c.ellipse(8, 5.6, 3.3, 3.1, T_SKIN)         # 머리 (앞)
+            c.ellipse(8, 10.2, 5.4, 4.2, T_SHELL)
+            c.ellipse(8, 5.6, 3.3, 3.1, T_SKIN)
         else:
-            c.ellipse(8, 4.6, 2.4, 2.0, T_SKIN)         # 머리 (뒤 — 조금만)
+            c.ellipse(8, 4.6, 2.4, 2.0, T_SKIN)
             c.ellipse(8, 9.6, 5.6, 4.6, T_SHELL)
-            c.ellipse(8, 14.4, 1.0, 1.0, T_SKIN)        # 꼬리
+            c.ellipse(8, 14.4, 1.0, 1.0, T_SKIN)
         c.outline()
         c.shade()
         if view == "down":
@@ -329,9 +302,9 @@ def turtle(view, frame):
                 c.set(x, y, T_PAT)
     else:
         feet(c, frame, T_SKIN, (4.6, 10.6), 13.2)
-        c.ellipse(13.0, 8.4, 2.4, 2.1, T_SKIN)          # 머리 (앞으로)
-        c.ellipse(7.4, 10.0, 5.6, 3.8, T_SHELL)         # 등껍질
-        c.ellipse(1.6, 11.2, 1.0, 0.8, T_SKIN)          # 꼬리
+        c.ellipse(13.0, 8.4, 2.4, 2.1, T_SKIN)
+        c.ellipse(7.4, 10.0, 5.6, 3.8, T_SHELL)
+        c.ellipse(1.6, 11.2, 1.0, 0.8, T_SKIN)
         c.outline()
         c.shade()
         c.set(14, 7, EYE)
@@ -361,7 +334,7 @@ def ghost():
     G = hexc("#e9edf7", 220)
     c.ellipse(8, 6.6, 4.6, 4.6, G)
     c.rect(4, 7, 11, 12, G)
-    for x in (4, 7, 10):                                # 아래 물결
+    for x in (4, 7, 10):
         c.set(x, 13, G); c.set(x + 1, 13, G)
     c.outline(hexc("#5b6278", 230))
     c.set(6, 6, EYE); c.set(9, 6, EYE)
@@ -378,10 +351,7 @@ save("char_turtle_shell", turtle_shell())
 save("char_ghost", ghost())
 
 
-# ═══════════════════════════════════════════════
-#  총알 (8x8) — 캐릭터마다 다른 모양
-# ═══════════════════════════════════════════════
-def proj_rabbit():                                      # 당근 — 오른쪽을 향함 (클라가 날아가는 방향으로 돌림)
+def proj_rabbit():
     c = Canvas(8, 8)
     c.tri([(7.0, 4.0), (2.0, 2.2), (2.0, 5.8)], hexc("#ff8a2a"))
     c.outline()
@@ -389,7 +359,7 @@ def proj_rabbit():                                      # 당근 — 오른쪽�
     return c
 
 
-def proj_bear():                                        # 꿀방울
+def proj_bear():
     c = Canvas(8, 8)
     c.ellipse(4, 4.6, 2.4, 2.4, hexc("#ffc23a"))
     c.tri([(4, 0.8), (2.2, 4), (5.8, 4)], hexc("#ffc23a"))
@@ -398,7 +368,7 @@ def proj_bear():                                        # 꿀방울
     return c
 
 
-def proj_fox():                                         # 불꽃
+def proj_fox():
     c = Canvas(8, 8)
     c.ellipse(4, 4, 3.0, 3.0, hexc("#ff5a1f"))
     c.ellipse(4, 4, 1.8, 1.8, hexc("#ffd23a"))
@@ -407,7 +377,7 @@ def proj_fox():                                         # 불꽃
     return c
 
 
-def proj_turtle():                                      # 물방울
+def proj_turtle():
     c = Canvas(8, 8)
     c.ellipse(4, 4, 2.8, 2.8, hexc("#5ac8ff"))
     c.outline(hexc("#1d4f7a"))
@@ -415,7 +385,7 @@ def proj_turtle():                                      # 물방울
     return c
 
 
-def proj_env():                                         # 맵 총알 — 보라 구슬
+def proj_env():
     c = Canvas(8, 8)
     c.ellipse(4, 4, 3.0, 3.0, hexc("#b45cff"))
     c.ellipse(4, 4, 1.6, 1.6, hexc("#e2b8ff"))
@@ -430,13 +400,10 @@ save("proj_turtle", proj_turtle())
 save("proj_env", proj_env())
 
 
-# ═══════════════════════════════════════════════
-#  아이템 (16x16)
-# ═══════════════════════════════════════════════
 def item_heal():
     c = Canvas()
     c.rect(3, 4, 12, 12, hexc("#f7f7f7"))
-    c.rect(6, 2, 9, 3, hexc("#d9d9d9"))                 # 손잡이
+    c.rect(6, 2, 9, 3, hexc("#d9d9d9"))
     c.outline()
     c.shade(0.12, 0.0)
     green = hexc("#2fb34f")
@@ -448,13 +415,13 @@ def item_heal():
 def item_shoes():
     c = Canvas()
     body = hexc("#3fb8e8")
-    c.rect(4, 3, 8, 10, body)                           # 목
-    c.ellipse(8.4, 11.2, 5.4, 2.4, body)                # 발
+    c.rect(4, 3, 8, 10, body)
+    c.ellipse(8.4, 11.2, 5.4, 2.4, body)
     c.outline()
     c.shade()
-    c.rect(3, 13, 13, 13, hexc("#f2f2f2"))              # 밑창
-    c.set(5, 5, WHITE); c.set(6, 6, WHITE); c.set(5, 7, WHITE)   # 끈
-    c.set(1, 6, hexc("#fff38a")); c.set(1, 9, hexc("#fff38a")); c.set(0, 8, hexc("#fff38a"))  # 속도선
+    c.rect(3, 13, 13, 13, hexc("#f2f2f2"))
+    c.set(5, 5, WHITE); c.set(6, 6, WHITE); c.set(5, 7, WHITE)
+    c.set(1, 6, hexc("#fff38a")); c.set(1, 9, hexc("#fff38a")); c.set(0, 8, hexc("#fff38a"))
     return c
 
 
@@ -463,7 +430,7 @@ def item_chili():
     red = hexc("#e8321f")
     c.ellipse(8.6, 8.2, 3.0, 3.6, red)
     c.tri([(6.0, 9.0), (11.0, 9.0), (6.0, 15.0)], red)
-    c.rect(8, 2, 9, 4, hexc("#3e9e35"))                 # 꼭지
+    c.rect(8, 2, 9, 4, hexc("#3e9e35"))
     c.rect(6, 4, 11, 4, hexc("#3e9e35"))
     c.outline()
     c.shade()
@@ -499,9 +466,6 @@ save("item_chili", item_chili())
 save("item_shield", item_shield())
 
 
-# ═══════════════════════════════════════════════
-#  타일 (16x16)
-# ═══════════════════════════════════════════════
 def noise_tile(base, spots, seed, extra=None):
     rnd = random.Random(seed)
     img = Image.new("RGBA", (16, 16), base)
@@ -518,10 +482,10 @@ GRASS_SPOTS = [hexc("#6fb256"), hexc("#4f8a3d"), hexc("#7cc15f")]
 def grass(i):
     img = noise_tile(GRASS, 22, 100 + i, GRASS_SPOTS)
     rnd = random.Random(200 + i)
-    for _ in range(3):                                  # 풀잎
+    for _ in range(3):
         x, y = rnd.randrange(1, 15), rnd.randrange(2, 15)
         img.putpixel((x, y), hexc("#86cc66")); img.putpixel((x, y - 1), hexc("#86cc66"))
-    if i == 3:                                          # 꽃
+    if i == 3:
         for (x, y, col) in [(4, 4, "#ffe36a"), (11, 10, "#ff9ad0"), (7, 12, "#ffffff")]:
             img.putpixel((x, y), hexc(col))
             for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)]:
@@ -547,7 +511,7 @@ def stone(i):
         x, y = rnd.randrange(16), rnd.randrange(16)
         if img.getpixel((x, y)) == STONE:
             img.putpixel((x, y), rnd.choice([hexc("#9aa0aa"), hexc("#7e838d")]))
-    for x in range(16):                                 # 벽돌 윗면 밝게
+    for x in range(16):
         if img.getpixel((x, 0)) == STONE: img.putpixel((x, 0), hexc("#a3a8b2"))
         if img.getpixel((x, 8)) == STONE: img.putpixel((x, 8), hexc("#a3a8b2"))
     return img
@@ -559,14 +523,14 @@ DIRT = hexc("#a0703f")
 def dirt(i):
     img = noise_tile(DIRT, 26, 400 + i, [hexc("#b07e4a"), hexc("#8a5f34"), hexc("#94683a")])
     rnd = random.Random(500 + i)
-    for _ in range(2):                                  # 자갈
+    for _ in range(2):
         x, y = rnd.randrange(1, 14), rnd.randrange(1, 14)
         img.putpixel((x, y), hexc("#c9b8a0")); img.putpixel((x + 1, y), hexc("#a8977f"))
     return img
 
 
 def wall(theme):
-    if theme == "grass":                                # 덤불
+    if theme == "grass":
         img = Image.new("RGBA", (16, 16), hexc("#2f6b2a"))
         rnd = random.Random(700)
         for _ in range(60):
@@ -575,7 +539,7 @@ def wall(theme):
         for x in range(16):
             img.putpixel((x, 0), hexc("#5bb04e"))
         return img
-    if theme == "stone":                                # 큰 벽돌
+    if theme == "stone":
         img = Image.new("RGBA", (16, 16), hexc("#5a5e68"))
         m = hexc("#3e414a")
         for x in range(16):
@@ -588,7 +552,7 @@ def wall(theme):
             if img.getpixel((x, 0)) != m: img.putpixel((x, 0), hexc("#737884"))
             if img.getpixel((x, 8)) != m: img.putpixel((x, 8), hexc("#737884"))
         return img
-    img = Image.new("RGBA", (16, 16), hexc("#6b5038"))  # 바위
+    img = Image.new("RGBA", (16, 16), hexc("#6b5038"))
     c = Canvas()
     c.ellipse(5, 6, 4.5, 4.0, hexc("#8a7a6a"))
     c.ellipse(11.5, 10.5, 4.2, 4.0, hexc("#7a6a5a"))
@@ -625,10 +589,8 @@ def crack():
 
 
 def storm():
-    # 자기장 칸 — 풀밭 · 돌 · 흙 어디에 깔려도 "위험" 으로 보이게 진한 자주빛 빨강 + 빗금
-    #   (처음엔 옅은 빨강이었는데 풀밭 위에서 흙색처럼 보여서 진하게)
     img = Image.new("RGBA", (16, 16), (150, 20, 90, 150))
-    for i in range(-16, 16, 4):                         # 빗금
+    for i in range(-16, 16, 4):
         for t in range(16):
             x, y = i + t, t
             if 0 <= x < 16:
@@ -647,23 +609,20 @@ save("tile_crack", crack())
 save("tile_storm", storm())
 
 
-# ═══════════════════════════════════════════════
-#  기타
-# ═══════════════════════════════════════════════
 def shadow():
     c = Canvas()
     c.ellipse(8, 14.0, 5.6, 1.7, (0, 0, 0, 90))
     return c
 
 
-def marker():                                           # 내 캐릭터 머리 위 ▼
+def marker():
     c = Canvas(8, 8)
     c.tri([(0.5, 1.0), (7.5, 1.0), (4.0, 6.5)], hexc("#ffe94d"))
     c.outline(hexc("#6b5300"))
     return c
 
 
-def bubble():                                           # 방패 보호막
+def bubble():
     c = Canvas()
     for y in range(16):
         for x in range(16):
@@ -681,14 +640,6 @@ save("marker", marker())
 save("bubble", bubble())
 
 
-# ═══════════════════════════════════════════════
-#  저장 + 미리보기
-# ═══════════════════════════════════════════════
-# ═══════════════════════════════════════════════
-#  Unity 가져오기 설정 (.meta)
-#    스프라이트 · 점 필터(흐려지지 않게) · 압축 안 함 · 16픽셀 = 1칸
-#    GUID 는 파일 이름으로 정해서 다시 만들어도 같게
-# ═══════════════════════════════════════════════
 import uuid
 
 META_TEMPLATE = """fileFormatVersion: 2
@@ -844,10 +795,9 @@ def main():
     for name, img in SPRITES.items():
         img.save(os.path.join(OUT, name + ".png"))
         write_meta(os.path.join(OUT, name + ".png"), name)
-    write_folder_meta(os.path.dirname(OUT))   # Resources
-    write_folder_meta(OUT)                    # PixelArt
+    write_folder_meta(os.path.dirname(OUT))
+    write_folder_meta(OUT)
 
-    # 미리보기 — 8배 확대
     S = 8
     rows = [
         [f"char_{n}_{v}_{f}" for n in ("rabbit", "bear") for v in ("down", "side", "up") for f in (0, 1)],
@@ -872,7 +822,6 @@ def main():
             sheet.alpha_composite(bg, (8 + rx * cell, 8 + ry * cell))
     sheet.save(os.path.join(DOCS, "pixelart_preview.png"))
 
-    # 예시 장면 — 자기장 맵 일부에 캐릭터 · 아이템 · 총알
     W, H = 12, 7
     scene = Image.new("RGBA", (W * 16, H * 16))
     rnd = random.Random(9)

@@ -1,20 +1,4 @@
-﻿# ═══════════════════════════════════════════════════════════════
-#  애니멀 파이터 — 제출용 압축 파일 만들기 (Windows PowerShell)
-#
-#  사용법 (저장소 맨 위 폴더에서)
-#    powershell -ExecutionPolicy Bypass -File tools\make_submission.ps1 -StudentId 20260000 -Name 홍길동
-#    (클라이언트 압축 파일 위치를 직접 줄 때) ... -ClientZip C:\Users\나\Downloads\AnimalFighter-Client-win64.zip
-#
-#  하는 일
-#    1. 소스 복사 (bin · obj · Library 등 빌드 찌꺼기 빼고)
-#    2. dbsettings.json 넣기 (GitHub 에는 없는 파일)
-#    3. 서버 · 봇 · 치트 클라이언트 실행 파일 만들기 (dotnet publish → Run\)
-#    4. 클라이언트 실행 파일 복사 (AnimalFighterClient\Build → Run\Client)
-#       Build 폴더가 없으면 AnimalFighter-Client-win64.zip 을 찾아서 풉니다 (Unity 가 없는 PC 용)
-#       찾는 곳 : -ClientZip 으로 준 경로 → 저장소 맨 위 폴더 → 내 PC 의 다운로드 폴더 → GitHub 릴리스
-#    5. submit\학번_이름_AnimalFighter.zip 으로 압축
-# ═══════════════════════════════════════════════════════════════
-param(
+﻿param(
     [Parameter(Mandatory = $true)][string]$StudentId,
     [Parameter(Mandatory = $true)][string]$Name,
     [string]$ClientZip = ""
@@ -45,7 +29,6 @@ Copy-Item $settings (Join-Path $dest "Run\Server\dbsettings.json") -Force
 Write-Host "[4/5] 클라이언트 실행 파일"
 $build = Join-Path $root "AnimalFighterClient\Build"
 if (-not (Test-Path (Join-Path $build "AnimalFighter.exe"))) {
-    # Unity 에서 직접 빌드한 것이 없으면 클라이언트 압축 파일을 찾아서 풂
     $zipName = "AnimalFighter-Client-win64.zip"
     $candidates = @(@($ClientZip, (Join-Path $root $zipName), (Join-Path $env:USERPROFILE "Downloads\$zipName")) | Where-Object { $_ -and (Test-Path $_) })
     if ($candidates.Count -gt 0) {

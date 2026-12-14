@@ -11,30 +11,6 @@ using Newtonsoft.Json.Linq;
 
 namespace CheatClient
 {
-    /// <summary>
-    /// ═══════════════════════════════════════════════
-    ///  애니멀 파이터 치트 클라이언트 (6주차 예제 G 를 애니멀 파이터용으로)
-    ///
-    ///  서버를 공격해 보는 도구입니다. 봇 두 명이 접속합니다.
-    ///      피해자   가만히 서 있는 사람
-    ///      공격자   치트를 시도하는 사람
-    ///
-    ///  서버가 제대로 막고 있으면 전부 "차단" 이 나오고,
-    ///  서버 창에는 보라색 [차단] 줄이 찍힙니다.
-    ///
-    ///    1  정상 이동            (기준 — 이건 통과해야 정상)
-    ///    2  순간이동             MOVE dx=8          → 거리 검사
-    ///    3  남의 캐릭터 조종      피해자 번호로 MOVE  → 주소 검사
-    ///    4  남의 주소 가로채기    토큰 없이 HELLO     → UDP 토큰 검사
-    ///    5  속도핵               MOVE 300번 연타     → 걸음 쿨타임 + 입력 버퍼
-    ///    6  연사                 FIRE 100번 연타     → 발사 쿨타임 (판 진행 중)
-    ///    7  SQL 인젝션 닉네임     ' OR 1=1 #         → 파라미터(@nick)
-    ///    0  종료
-    ///
-    ///  ★ 클라이언트가 HP · 피해 · 순위를 보내는 패킷은 애초에 없습니다.
-    ///    그래서 "HP 999" 같은 조작은 보낼 방법 자체가 없습니다. (서버 권위)
-    /// ═══════════════════════════════════════════════
-    /// </summary>
     public static class Program
     {
         private static Bot _victim = null!;
@@ -43,7 +19,6 @@ namespace CheatClient
         public static async Task Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
-            // 인자 : [서버 주소] [--all] — "--" 로 시작하지 않는 첫 인자를 주소로 (CheatClient --all 만 써도 되게)
             string? ip = args.FirstOrDefault(a => !a.StartsWith("--"));
             if (!string.IsNullOrWhiteSpace(ip)) Bot.ServerIp = ip;
 
@@ -114,7 +89,6 @@ namespace CheatClient
             _attacker.Close();
         }
 
-        // ── 1. 정상 이동 ──
         private static async Task NormalMoveAsync()
         {
             Console.WriteLine("  [1] 정상 이동 — 오른쪽(또는 왼쪽)으로 3칸, 걸음 속도에 맞춰");
@@ -133,7 +107,6 @@ namespace CheatClient
             else Warn($"{moved}칸 움직였습니다 (판 시작 순간이었거나 맵 끝일 수 있습니다).");
         }
 
-        // ── 2. 순간이동 ──
         private static async Task TeleportAsync()
         {
             Console.WriteLine("  [2] 순간이동 — MOVE 에 dx=8 을 넣어서 보냄");
@@ -146,7 +119,6 @@ namespace CheatClient
             else Bad("뚫림 : 한 번에 여러 칸을 움직였습니다.");
         }
 
-        // ── 3. 남의 캐릭터 조종 ──
         private static async Task ImpersonateAsync()
         {
             Console.WriteLine("  [3] 남의 캐릭터 조종 — 공격자 소켓에서 피해자 번호로 MOVE");
@@ -163,7 +135,6 @@ namespace CheatClient
             else Bad("뚫림 : 다른 사람이 피해자를 움직였습니다.");
         }
 
-        // ── 4. 주소 가로채기 ──
         private static async Task HijackAsync()
         {
             Console.WriteLine("  [4] 주소 가로채기 — 피해자 번호로 HELLO (토큰은 모름)");
@@ -182,7 +153,6 @@ namespace CheatClient
             else Warn("피해자가 안 움직였습니다 (맵 끝이거나 판이 바뀌는 순간일 수 있습니다). 다시 해 보세요.");
         }
 
-        // ── 5. 속도핵 ──
         private static async Task SpeedHackAsync()
         {
             Console.WriteLine("  [5] 속도핵 — 1초 동안 MOVE 300번 (전부 dx=1 · 규칙은 지킴)");
@@ -201,13 +171,12 @@ namespace CheatClient
             var after = await _attacker.WhereAsync();
             int moved = Math.Abs(after.x - before.x);
             double sec = sw.Elapsed.TotalSeconds;
-            int normal = (int)Math.Ceiling(sec * 1000 / (4 * 33)) + 1;   // 여우 걸음 4틱 = 132ms 에 한 칸
+            int normal = (int)Math.Ceiling(sec * 1000 / (4 * 33)) + 1;
             Console.WriteLine($"      300번 보냄 → {sec:0.0}초 동안 {moved}칸 이동 ({Pos(before)} → {Pos(after)}) · 정상 속도라면 최대 {normal}칸");
             if (moved <= normal) Ok("차단 : 걸음 쿨타임 때문에 정상 속도 이상 못 갑니다. 나머지는 입력 버퍼(5개)에서 버려짐 (서버 통계 '폐기').");
             else Bad("뚫림 : 패킷을 많이 보낸 만큼 빨라졌습니다.");
         }
 
-        // ── 6. 연사 ──
         private static async Task RapidFireAsync()
         {
             Console.WriteLine("  [6] 연사 — 1초 동안 FIRE 100번 (판이 진행 중이어야 합니다)");
@@ -236,7 +205,6 @@ namespace CheatClient
             else Bad("뚫림 : 보낸 만큼 총알이 나갔습니다.");
         }
 
-        // ── 7. SQL 인젝션 ──
         private static async Task SqlInjectionAsync()
         {
             const string payload = "' OR 1=1 #";
@@ -263,7 +231,6 @@ namespace CheatClient
         private static void Warn(string m) { Console.ForegroundColor = ConsoleColor.Yellow; Console.WriteLine("  → " + m); Console.ResetColor(); }
     }
 
-    /// <summary>접속해서 패킷을 주고받는 봇 하나</summary>
     public class Bot
     {
         public static string ServerIp = "127.0.0.1";
@@ -380,7 +347,7 @@ namespace CheatClient
                     var r = await _udp.ReceiveFromAsync(new ArraySegment<byte>(buf), SocketFlags.None, from);
                     string msg = Encoding.UTF8.GetString(buf, 0, r.ReceivedBytes);
                     string[] parts = msg.Split('|');
-                    if (parts[0] == "STATE")          // STATE|틱|AckSeq|줄...
+                    if (parts[0] == "STATE")
                     {
                         lock (_lock)
                             for (int i = 3; i < parts.Length; i++)
@@ -389,7 +356,7 @@ namespace CheatClient
                                 if (f.Length >= 4) _pos[int.Parse(f[0])] = (int.Parse(f[2]), int.Parse(f[3]));
                             }
                     }
-                    else if (parts[0] == "BULLETS")   // BULLETS|틱|줄...
+                    else if (parts[0] == "BULLETS")
                     {
                         lock (_lock)
                             for (int i = 2; i < parts.Length; i++)
@@ -404,7 +371,6 @@ namespace CheatClient
             }
         }
 
-        /// <summary>서버가 알려준 내 위치 (가장 최근 STATE)</summary>
         public async Task<(int x, int y)> WhereAsync()
         {
             await Task.Delay(100);

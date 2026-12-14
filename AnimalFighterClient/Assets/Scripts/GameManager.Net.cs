@@ -3,15 +3,6 @@ using UnityEngine;
 
 namespace AnimalFighter
 {
-    /// <summary>
-    /// 서버 패킷 처리
-    ///
-    ///   TCP (놓치면 안 되는 사건) — 로그인 · 대기실 · 피격 · 탈락 · 아이템 · 맵 · 판 결과 · 랭킹
-    ///   UDP (계속 바뀌는 상태)    — STATE · BULLETS · ITEMS, 최신 것만 씀
-    ///
-    ///   수신은 백그라운드 쓰레드에서 큐에 넣고, 처리는 여기 메인 쓰레드에서 합니다.
-    ///   Unity 는 다른 쓰레드에서 화면을 건드릴 수 없기 때문입니다. (3주차)
-    /// </summary>
     public partial class GameManager
     {
         private void ProcessServerMessages()
@@ -42,7 +33,6 @@ namespace AnimalFighter
             }
         }
 
-        // ── 11 환영 ──
         private void OnWelcome(string json)
         {
             AddChat(JsonUtilityWrapper.GetString(json, "Message"));
@@ -62,7 +52,6 @@ namespace AnimalFighter
 
             if (_myPlayerId > 0)
             {
-                // ★ 재접속 대비 : 이전 UDP 소켓을 반드시 닫습니다
                 _udp?.Stop();
                 _udp = new UdpNetworkClient();
                 _udp.Start(_myPlayerId, _udpToken);
@@ -79,7 +68,6 @@ namespace AnimalFighter
             ShowLobbyPanel();
         }
 
-        // ── 12 채팅 · 서버 알림 ──
         private void OnChat(string json)
         {
             string nick = JsonUtilityWrapper.GetString(json, "Nickname");
@@ -87,21 +75,17 @@ namespace AnimalFighter
             AddChat($"<b>{Escape(nick)}</b> : {Escape(msg)}");
         }
 
-        // ── 21 퇴장 · 로그인 거부 ──
         private void OnPlayerOut(string json)
         {
             string msg = JsonUtilityWrapper.GetString(json, "Message");
             if (_myPlayerId == 0)
             {
-                // 로그인 전에 온 21 = 거부 (같은 닉네임이 이미 접속 중)
                 BackToLogin(msg);
                 return;
             }
             AddChat(msg);
         }
 
-        // ── 22 대기실 ──
-        //   Board : "id,닉네임,캐릭터,준비|..."
         private void OnLobby(string json)
         {
             var rows = new List<string[]>();
@@ -133,12 +117,11 @@ namespace AnimalFighter
             }
             if (countdown > 0) _remainTime = countdown;
 
-            if (_phase == ClientPhase.Lobby || _phase == ClientPhase.Countdown) ApplyTheme(_mapKind);   // 대기실 바닥 = 다음 맵
+            if (_phase == ClientPhase.Lobby || _phase == ClientPhase.Countdown) ApplyTheme(_mapKind);
             UpdateLobbyPanel(rows, countdown, autoStart, need, mapName, message);
             if (!string.IsNullOrEmpty(message)) AddChat(message);
         }
 
-        // ── 30 아이템 획득 ──
         private void OnTaken(string json)
         {
             int who     = JsonUtilityWrapper.GetInt(json, "PlayerId");
@@ -160,7 +143,6 @@ namespace AnimalFighter
             }
         }
 
-        // ── 31 점수판 ──  "id,닉,캐릭터,hp,maxHp,킬,생존|..."
         private void OnScore(string json)
         {
             _scoreRows.Clear();
@@ -178,7 +160,6 @@ namespace AnimalFighter
             RefreshScoreBoard();
         }
 
-        // ── 32 피격 ──
         private void OnHit(string json)
         {
             int attackerId = JsonUtilityWrapper.GetInt(json, "AttackerId");
@@ -200,12 +181,10 @@ namespace AnimalFighter
             if (victimId == _myPlayerId)
             {
                 DamageFlash();
-                // HIT 는 TCP 라 STATE(UDP)보다 먼저 올 수 있음 — 내 HP 칸이 숫자 뜨는 것과 같이 줄게 바로 반영
                 _me.Hp = Mathf.Max(0, JsonUtilityWrapper.GetInt(json, "Hp"));
             }
         }
 
-        // ── 33 탈락 ──
         private void OnKill(string json)
         {
             int victimId = JsonUtilityWrapper.GetInt(json, "VictimId");
@@ -228,7 +207,6 @@ namespace AnimalFighter
             {
                 Banner("탈락! 관전 중입니다", new Color(1f, 0.45f, 0.45f), 3f);
                 _pendingInputs.Clear();
-                // 탈락은 TCP(놓치지 않음)로 오니 바로 반영 — 다음 STATE 를 기다리는 동안 "살아 있는" 화면이 안 보이게
                 _me.Hp = 0;
                 _me.Flags &= ~GameConfig.FLAG_ALIVE;
             }
@@ -238,7 +216,6 @@ namespace AnimalFighter
             }
         }
 
-        // ── 35 스킬 (화면 효과) ──
         private void OnSkill(string json)
         {
             int ch = JsonUtilityWrapper.GetInt(json, "Character");
@@ -247,7 +224,6 @@ namespace AnimalFighter
             SkillEffect(ch, PlayerState.GridToWorld(x, y));
         }
 
-        // ── 36 맵 이벤트 ──
         private void OnMapEvent(string json)
         {
             string kind = JsonUtilityWrapper.GetString(json, "Kind");
@@ -290,7 +266,6 @@ namespace AnimalFighter
             return list;
         }
 
-        // ── 40 판 시작 ──  Players : "id,닉,캐릭터|..."
         private void OnRoundStart(string json)
         {
             _roundNo    = JsonUtilityWrapper.GetInt(json, "RoundNo");
@@ -318,7 +293,7 @@ namespace AnimalFighter
             _pendingInputs.Clear();
             _moveTimer  = 0f;
             _fireTimer  = 0f;
-            _skillTimer = 2f;      // 서버도 시작 2초 동안은 스킬을 막습니다
+            _skillTimer = 2f;
             for (int i = 0; i < _buffUntil.Length; i++) _buffUntil[i] = 0f;
             _feedLines.Clear();
             RefreshFeed();
@@ -333,7 +308,6 @@ namespace AnimalFighter
             AddChat($"── {_roundNo}판 · {mapName} : {GameConfig.MapDesc[Mathf.Clamp(_mapKind, 0, 2)]}");
         }
 
-        // ── 41 판 끝 ──  Board : "순위,id,닉,캐릭터,킬,HP,포인트,생존|..."
         private void OnRoundEnd(string json)
         {
             _phase = ClientPhase.Result;
@@ -353,7 +327,6 @@ namespace AnimalFighter
             ClearBullets();
         }
 
-        // ── 42 전체 랭킹 (판 저장 → Redis 반영 뒤 본인에게) ──
         private void OnRanking(string json)
         {
             string top   = JsonUtilityWrapper.GetString(json, "Top");
@@ -364,11 +337,6 @@ namespace AnimalFighter
             ShowRanking(top, myRank, myPoints, gained, total);
         }
 
-        // ═══════════════════════════════════════
-        // UDP 상태
-        // ═══════════════════════════════════════
-
-        /// <summary>STATE — 위치 · HP · 상태 (내 캐릭터는 예측 맞추기)</summary>
         private void ProcessState()
         {
             if (_udp == null || !_udp.IsRunning) return;
@@ -416,7 +384,6 @@ namespace AnimalFighter
             SyncItems(items);
         }
 
-        /// <summary>닉네임 · 채팅에 들어온 &lt; &gt; 가 서식으로 읽히지 않게</summary>
         private static string Escape(string s)
             => string.IsNullOrEmpty(s) ? "" : s.Replace("<", "(").Replace(">", ")");
     }

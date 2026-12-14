@@ -5,29 +5,11 @@ using UnityEngine.UI;
 
 namespace AnimalFighter
 {
-    /// <summary>
-    /// 화면 UI — 로그인 · 캐릭터 선택(대기실) · 결과 · HUD · 점수판 · 킬 피드 · 채팅
-    ///
-    /// 전부 코드로 만듭니다 (UIBuilder). 기준 해상도 1280 x 720.
-    ///
-    ///   ┌──────────────────── 상단 바 (52) ────────────────────┐
-    ///   │ 내 정보 │                                  │ 참가자  │
-    ///   │ (HUD)   │          맵 (880 x 560)          │ 점수판  │
-    ///   │─────────│                                  │─────────│
-    ///   │  채팅   │                                  │ 킬 피드 │
-    ///   │ 176px   │                                  │ 176px   │
-    ///   └──────────────────── 도움말 한 줄 ────────────────────┘
-    ///
-    ///   맵은 가운데 880px 만 씁니다 (카메라 orthographicSize 9 · 한 칸 40px).
-    ///   양쪽 200px 은 UI 자리라서 UI 가 맵을 가리지 않습니다.
-    ///   대기실에서는 가운데 + 오른쪽을 캐릭터 선택 화면이 덮고, 왼쪽 채팅은 그대로 씁니다.
-    /// </summary>
     public partial class GameManager
     {
-        // ── 배치 (px) ──
-        private const float SIDE_W = 176f;      // 양쪽 칸 너비
+        private const float SIDE_W = 176f;
         private const float MARGIN = 12f;
-        private const float TOP_H  = 52f;       // 상단 바
+        private const float TOP_H  = 52f;
 
         private static readonly Color PanelColor = new Color(0.05f, 0.06f, 0.12f, 0.88f);
         private static readonly Color DarkColor  = new Color(0.03f, 0.04f, 0.08f, 0.9f);
@@ -35,28 +17,24 @@ namespace AnimalFighter
         private static readonly Color Gray       = new Color(0.6f, 0.65f, 0.78f);
         private static readonly Color ReadyGreen = new Color(0.25f, 0.72f, 0.42f);
 
-        // 상단
         private Text _titleText, _timeText, _statusText, _aliveText, _bannerText, _helpText;
         private float _bannerTimer;
 
-        // 왼쪽 : 내 정보 (HUD)
         private GameObject _hudRoot;
         private Text  _hudName, _hudRole, _hudHp, _hudSkill, _hudBuff, _predictText;
         private Image _hudHpBar, _hudSkillBar, _hudPortrait;
         private int   _hudPortraitChar = -1;
         private readonly int[] _hudKeys = { int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue,
-                                            int.MinValue, int.MinValue, int.MinValue, int.MinValue };   // 글자를 마지막으로 바꿀 때의 값
+                                            int.MinValue, int.MinValue, int.MinValue, int.MinValue };
         private string _hudNick;
         private readonly float[] _buffUntil = new float[4];
 
-        // 왼쪽 : 채팅
         private GameObject _chatRoot;
         private Text _chatLogText;
         private InputField _chatInput;
         private readonly List<string> _chatLines = new List<string>();
         private const int CHAT_LINES = 16;
 
-        // 오른쪽 : 점수판 · 킬 피드
         private GameObject _scoreRoot;
         private Text _scoreEmpty, _feedText;
         private readonly List<string[]> _scoreRows = new List<string[]>();
@@ -70,12 +48,10 @@ namespace AnimalFighter
         }
         private readonly ScoreRow[] _scoreUi = new ScoreRow[GameConfig.MAX_PLAYERS];
 
-        // 가운데 : 로그인
         private GameObject _loginPanel;
         private Text _loginMsg;
         private InputField _nickInput;
 
-        // 가운데 : 캐릭터 선택 (대기실)
         private GameObject _lobbyPanel;
         private Text _lobbyMap, _lobbyMapDesc, _lobbyHeader, _lobbyStatus, _readyLabel;
         private Image _readyButtonImage;
@@ -97,7 +73,6 @@ namespace AnimalFighter
         private const int LOBBY_ROWS = 6;
         private readonly LobbyRow[] _lobbyRows = new LobbyRow[LOBBY_ROWS];
 
-        // 가운데 : 결과
         private GameObject _resultPanel;
         private Text _resultTitle, _resultRank, _resultHint;
         private float _resultNextIn;
@@ -110,13 +85,9 @@ namespace AnimalFighter
         }
         private readonly ResultRow[] _resultUi = new ResultRow[GameConfig.MAX_PLAYERS];
 
-        // 맞았을 때 화면 붉게
         private Image _damageOverlay;
         private CanvasScaler _scaler;
 
-        // ─────────────────────────────────────────
-        // 작은 도우미 — 앵커 하나(anchorMin = anchorMax)로 붙이는 경우가 대부분이라
-        // ─────────────────────────────────────────
         private static readonly Vector2 TL = new Vector2(0, 1), TR = new Vector2(1, 1), TC = new Vector2(0.5f, 1);
         private static readonly Vector2 BL = new Vector2(0, 0), BR = new Vector2(1, 0), BC = new Vector2(0.5f, 0);
         private static readonly Vector2 CC = new Vector2(0.5f, 0.5f), ML = new Vector2(0, 0.5f), MR = new Vector2(1, 0.5f);
@@ -133,7 +104,6 @@ namespace AnimalFighter
             return img;
         }
 
-        /// <summary>칸보다 긴 글자(긴 닉네임)는 한 줄만 보이고 나머지는 잘림 — 옆 칸을 침범하지 않게</summary>
         private static Text Clip(Text t)
         {
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -141,7 +111,6 @@ namespace AnimalFighter
             return t;
         }
 
-        /// <summary>가로 · 세로로 꽉 채우는 패널 (부모 가장자리에서 left · right · top · bottom 만큼 띄움)</summary>
         private static Image Stretch(Transform parent, string name, Color color, float left, float right, float top, float bottom)
         {
             Image img = UIBuilder.CreatePanel(parent, name, color, Vector2.zero, Vector2.one, CC, Vector2.zero, Vector2.zero);
@@ -150,7 +119,6 @@ namespace AnimalFighter
             return img;
         }
 
-        /// <summary>캐릭터 얼굴 — 도트 그림이 없으면 캐릭터 색 네모</summary>
         private static Image Portrait(Transform parent, string name, int ch, Vector2 anchor, Vector2 pivot, Vector2 pos, float size)
         {
             Image img = UIBuilder.CreateImage(parent, name, null, anchor, anchor, pivot, pos, new Vector2(size, size));
@@ -169,14 +137,11 @@ namespace AnimalFighter
                                     : (dead ? new Color(0.35f, 0.38f, 0.45f) : GameConfig.CharColors[ch]);
         }
 
-        // ─────────────────────────────────────────
-        // 만들기
-        // ─────────────────────────────────────────
         private void BuildUI()
         {
             Canvas canvas = UIBuilder.CreateCanvas("GameCanvas");
             _scaler = canvas.GetComponent<CanvasScaler>();
-            _fitW = 0;           // UI 비율 기준이 생겼으니 카메라도 다시 맞춤
+            _fitW = 0;
             FitCamera();
             Transform root = canvas.transform;
             UIBuilder.EnsureEventSystem();
@@ -196,7 +161,6 @@ namespace AnimalFighter
             BuildLobbyPanel(root);
             BuildResultPanel(root);
 
-            // 배너는 패널들 위에
             _bannerText = Txt(root, "Banner", "", 40, Color.white,
                 CC, CC, new Vector2(0, 170), new Vector2(880, 60), TextAnchor.MiddleCenter, FontStyle.Bold);
             _bannerText.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.85f);
@@ -221,7 +185,6 @@ namespace AnimalFighter
                 MR, MR, new Vector2(-16, 0), new Vector2(380, 28), TextAnchor.MiddleRight);
         }
 
-        /// <summary>왼쪽 위 — 내 캐릭터 · HP · 스킬 · 버프</summary>
         private void BuildHud(Transform root)
         {
             Image hud = Pnl(root, "Hud", PanelColor, TL, TL, new Vector2(MARGIN, -(TOP_H + MARGIN)), new Vector2(SIDE_W, 156));
@@ -248,11 +211,10 @@ namespace AnimalFighter
             _predictText = Txt(t, "Predict", "", 11, new Color(0.55f, 0.85f, 0.98f), TL, TL, new Vector2(8, -136), new Vector2(160, 16));
         }
 
-        /// <summary>왼쪽 아래 — 채팅 (HUD 아래부터 화면 아래까지)</summary>
         private void BuildChat(Transform root)
         {
-            float top = TOP_H + MARGIN + 156 + 10;     // HUD 아래
-            float bottom = 36;                          // 도움말 위
+            float top = TOP_H + MARGIN + 156 + 10;
+            float bottom = 36;
             Image chat = Pnl(root, "Chat", new Color(0.05f, 0.06f, 0.12f, 0.7f), BL, BL,
                 new Vector2(MARGIN, bottom), new Vector2(SIDE_W, 720 - top - bottom));
             _chatRoot = chat.gameObject;
@@ -269,7 +231,6 @@ namespace AnimalFighter
             _chatInput.onEndEdit.AddListener(OnChatSubmit);
         }
 
-        /// <summary>오른쪽 — 참가자 점수판 + 킬 피드</summary>
         private void BuildScoreBoard(Transform root)
         {
             Image board = Pnl(root, "Score", PanelColor, TR, TR, new Vector2(-MARGIN, -(TOP_H + MARGIN)), new Vector2(SIDE_W, 34 + 4 * 48));
@@ -304,9 +265,6 @@ namespace AnimalFighter
             _feedText.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.8f);
         }
 
-        // ─────────────────────────────────────────
-        // 로그인 — 닉네임만 (캐릭터는 다음 화면에서)
-        // ─────────────────────────────────────────
         private void BuildLoginPanel(Transform root)
         {
             Image p = Pnl(root, "LoginPanel", new Color(0.04f, 0.05f, 0.11f, 0.95f), CC, CC, new Vector2(0, -10), new Vector2(560, 430));
@@ -343,17 +301,8 @@ namespace AnimalFighter
                 new Vector2(0, 12), new Vector2(520, 18), TextAnchor.MiddleCenter);
         }
 
-        // ─────────────────────────────────────────
-        // 캐릭터 선택 (대기실)
-        //
-        //   ┌ 캐릭터 선택 ─────────────────────── 다음 맵 ┐
-        //   │ [토끼] [곰] [여우] [거북]   ← 카드 4장        │
-        //   │ 대기실 참가자 (준비/대기)   │  상태 · 준비 버튼 │
-        //   └──────────────────────────────────────────────┘
-        // ─────────────────────────────────────────
         private void BuildLobbyPanel(Transform root)
         {
-            // 왼쪽 채팅 칸만 남기고 덮음
             Image p = Stretch(root, "LobbyPanel", new Color(0.04f, 0.05f, 0.11f, 1f),
                 MARGIN + SIDE_W + MARGIN, MARGIN, TOP_H + MARGIN, 36);
             _lobbyPanel = p.gameObject;
@@ -366,11 +315,9 @@ namespace AnimalFighter
                 TextAnchor.MiddleRight, FontStyle.Bold);
             _lobbyMapDesc = Txt(t, "MapDesc", "", 13, Gray, TR, TR, new Vector2(-24, -48), new Vector2(520, 20), TextAnchor.MiddleRight);
 
-            // 카드 4장 — 246 x 300, 사이 12
             for (int i = 0; i < 4; i++)
                 _pickCards[i] = BuildPickCard(t, i, new Vector2(24 + i * 258, -82));
 
-            // 아래 왼쪽 : 참가자
             Image players = Pnl(t, "Players", DarkColor, TL, TL, new Vector2(24, -396), new Vector2(612, 196));
             _lobbyHeader = Txt(players.transform, "Header", "대기실", 15, Color.white, TL, TL, new Vector2(12, -8), new Vector2(588, 22),
                 TextAnchor.MiddleLeft, FontStyle.Bold);
@@ -388,7 +335,6 @@ namespace AnimalFighter
                 _lobbyRows[i] = r;
             }
 
-            // 아래 오른쪽 : 상태 + 준비 버튼
             Image ready = Pnl(t, "ReadyBox", DarkColor, TR, TR, new Vector2(-24, -396), new Vector2(396, 196));
             _lobbyStatus = Txt(ready.transform, "Status", "대기실 정보를 받는 중...", 16, new Color(0.8f, 0.88f, 1f), TC, TC,
                 new Vector2(0, -10), new Vector2(370, 48), TextAnchor.MiddleCenter);
@@ -407,7 +353,6 @@ namespace AnimalFighter
         {
             var c = new PickCard();
 
-            // 테두리(Frame) 안에 카드(Inner) — 고르면 테두리가 금색
             c.Frame = UIBuilder.CreatePanel(parent, $"Card{i}", new Color(0.2f, 0.23f, 0.34f), TL, TL, TL, pos, new Vector2(246, 300));
             Transform f = c.Frame.transform;
             c.Inner = Stretch(f, "Inner", new Color(0.1f, 0.12f, 0.2f), 3, 3, 3, 3);
@@ -423,7 +368,6 @@ namespace AnimalFighter
             Txt(t, "Role", GameConfig.CharRoles[i], 13, GameConfig.CharColors[i], TC, TC, new Vector2(0, -140), new Vector2(220, 18),
                 TextAnchor.MiddleCenter);
 
-            // 능력치 막대 — 가장 높은 캐릭터를 꽉 찬 막대로
             float maxHp = 0, maxSpd = 0, maxDps = 0;
             for (int k = 0; k < 4; k++)
             {
@@ -436,7 +380,6 @@ namespace AnimalFighter
             StatBar(t, "속도", GameConfig.CellsPerSec(i) / maxSpd, $"{GameConfig.CellsPerSec(i):0.#}칸/s", -184, new Color(0.45f, 0.75f, 1f));
             StatBar(t, "공격", GameConfig.Dps(i) / maxDps, $"{GameConfig.Dps(i):0}/s", -204, new Color(1f, 0.55f, 0.4f));
 
-            // 스킬
             Image skill = Pnl(t, "Skill", new Color(0, 0, 0, 0.35f), TL, TL, new Vector2(8, -228), new Vector2(224, 58));
             float cd = GameConfig.SkillTicks[i] * GameConfig.TICK;
             Txt(skill.transform, "Name", $"Shift  {GameConfig.SkillNames[i]}  <color=#8a93a8>· {cd:0}초</color>", 13,
@@ -462,9 +405,6 @@ namespace AnimalFighter
             Txt(t, label + "Value", value, 12, Color.white, TL, TL, new Vector2(164, y), new Vector2(70, 16), TextAnchor.MiddleRight);
         }
 
-        // ─────────────────────────────────────────
-        // 결과 — 맵 자리(가운데 880px)를 덮음
-        // ─────────────────────────────────────────
         private void BuildResultPanel(Transform root)
         {
             Image p = Pnl(root, "ResultPanel", new Color(0.04f, 0.05f, 0.11f, 1f), CC, CC, new Vector2(0, -12), new Vector2(860, 420));
@@ -474,7 +414,6 @@ namespace AnimalFighter
             _resultTitle = Txt(t, "Title", "", 28, new Color(1f, 0.9f, 0.55f), TC, TC, new Vector2(0, -16), new Vector2(800, 40),
                 TextAnchor.MiddleCenter, FontStyle.Bold);
 
-            // 머리줄
             Color head = new Color(0.5f, 0.55f, 0.68f);
             Txt(t, "HRank", "순위", 13, head, TL, TL, new Vector2(28, -74), new Vector2(50, 18));
             Txt(t, "HName", "이름", 13, head, TL, TL, new Vector2(132, -74), new Vector2(150, 18));
@@ -510,9 +449,6 @@ namespace AnimalFighter
             _resultPanel.SetActive(false);
         }
 
-        // ─────────────────────────────────────────
-        // 로그인
-        // ─────────────────────────────────────────
         private void ShowLogin(string message)
         {
             _phase = ClientPhase.Login;
@@ -538,9 +474,6 @@ namespace AnimalFighter
             ConnectToServer();
         }
 
-        // ─────────────────────────────────────────
-        // 캐릭터 선택 (대기실)
-        // ─────────────────────────────────────────
         private void ShowLobbyPanel()
         {
             _loginPanel.SetActive(false);
@@ -549,7 +482,6 @@ namespace AnimalFighter
             RefreshCharacterCards();
         }
 
-        /// <summary>LOBBY 패킷 — rows : id,닉,캐릭터,준비</summary>
         private void UpdateLobbyPanel(List<string[]> rows, int countdown, int autoStart, int need, string mapName, string message)
         {
             if (_phase != ClientPhase.Lobby && _phase != ClientPhase.Countdown) return;
@@ -559,7 +491,6 @@ namespace AnimalFighter
             _lobbyMap.text = $"다음 맵  <color=#ffe58a>{mapName}</color>";
             _lobbyMapDesc.text = GameConfig.MapDesc[mk];
 
-            // 참가자 목록 — 6칸이 넘으면 마지막 칸은 "외 n명"
             int readyCount = 0;
             foreach (var f in rows) if (f[3] == "1") readyCount++;
 
@@ -593,7 +524,6 @@ namespace AnimalFighter
             _lobbyHeader.text = $"대기실  {rows.Count}명 · 준비 {readyCount}명" +
                                 (rows.Count > GameConfig.MAX_PLAYERS ? $"  <color=#8a93a8>(한 판 {GameConfig.MAX_PLAYERS}명 · 준비한 사람 먼저)</color>" : "");
 
-            // 카드 위 "누가 골랐나"
             for (int c = 0; c < 4; c++)
             {
                 var names = new List<string>();
@@ -605,7 +535,6 @@ namespace AnimalFighter
                 _pickCards[c].PickedBy.text = names.Count == 0 ? "" : names.Count == 1 ? names[0] : $"{names[0]} 외 {names.Count - 1}";
             }
 
-            // 상태 한 줄
             if (countdown > 0)
                 _lobbyStatus.text = $"<size=30><b>{countdown}</b></size>\n곧 시작합니다!";
             else if (rows.Count < need)
@@ -651,15 +580,10 @@ namespace AnimalFighter
             _resultPanel.SetActive(false);
         }
 
-        // ─────────────────────────────────────────
-        // 결과 — 순위는 서버가 정해서 보냅니다 (8주차)
-        //   rows : 순위,id,닉,캐릭터,킬,HP,포인트,생존
-        // ─────────────────────────────────────────
         private void ShowResultPanel(int roundNo, List<string[]> rows)
         {
             _lobbyPanel.SetActive(false);
             _resultPanel.SetActive(true);
-            // 제목에 승자까지 — 배너를 따로 띄우면 결과 표와 겹침
             string title = $"{roundNo}판 결과 · {GameConfig.MapNames[Mathf.Clamp(_mapKind, 0, 2)]}";
             if (rows.Count > 0)
             {
@@ -697,7 +621,6 @@ namespace AnimalFighter
             _resultRank.text = "<b>전체 랭킹</b>\n\n<color=#9aa3b8>저장 중...</color>\n\n<size=12><color=#8a93a8>판 결과가 MySQL 에 저장되고\nRedis 랭킹에 반영되면 나타납니다</color></size>";
         }
 
-        /// <summary>RANKING — Redis Sorted Set 의 TOP 5 와 내 순위 (9주차)</summary>
         private void ShowRanking(string top, int myRank, int myPoints, int gained, int total)
         {
             var sb = new StringBuilder("<b>전체 랭킹</b>  <size=11><color=#8a93a8>Redis</color></size>\n\n");
@@ -719,10 +642,6 @@ namespace AnimalFighter
             _resultRank.text = sb.ToString();
         }
 
-        // ─────────────────────────────────────────
-        // 점수판 · 킬 피드
-        //   _scoreRows : id,닉,캐릭터,hp,maxHp,킬,생존
-        // ─────────────────────────────────────────
         private void RefreshScoreBoard()
         {
             if (_scoreUi[0] == null) return;
@@ -768,9 +687,6 @@ namespace AnimalFighter
             if (_feedText != null) _feedText.text = string.Join("\n", _feedLines);
         }
 
-        // ─────────────────────────────────────────
-        // 채팅
-        // ─────────────────────────────────────────
         private void AddChat(string line)
         {
             if (string.IsNullOrEmpty(line)) return;
@@ -789,7 +705,6 @@ namespace AnimalFighter
             _chatInput.ActivateInputField();
         }
 
-        /// <summary>채팅을 막 닫은 프레임 — 같은 Enter 로 바로 다시 열리지 않게</summary>
         private int _chatClosedFrame = -1;
 
         private void CloseChat()
@@ -812,9 +727,6 @@ namespace AnimalFighter
             UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(null);
         }
 
-        // ─────────────────────────────────────────
-        // 배너 · 상태 · HUD
-        // ─────────────────────────────────────────
         private void Banner(string text, Color color, float seconds)
         {
             _bannerText.text = text;
@@ -824,7 +736,6 @@ namespace AnimalFighter
 
         private void DamageFlash()
         {
-            // 여러 발을 연달아 맞아도 화면 전체가 빨갛게 덮이지 않게 옅게 · 빨리 사라지게
             if (_damageOverlay != null) _damageOverlay.color = new Color(1f, 0.1f, 0.1f, 0.15f);
         }
 
@@ -835,7 +746,6 @@ namespace AnimalFighter
             _statusText.color = color;
         }
 
-        /// <summary>단계마다 보일 것 · 아래 도움말</summary>
         private void UpdateLayout()
         {
             bool login   = _phase == ClientPhase.Login;
@@ -865,7 +775,6 @@ namespace AnimalFighter
         {
             UpdateLayout();
 
-            // 배너 · 붉은 화면 서서히 사라짐
             if (_bannerTimer > 0f)
             {
                 _bannerTimer -= Time.deltaTime;
@@ -880,13 +789,6 @@ namespace AnimalFighter
                 _damageOverlay.color = c;
             }
 
-            // ─────────────────────────────────────────
-            // 글자는 "바뀌었을 때만" 새로 만듭니다
-            //   매 프레임 $"..." 로 문자열을 만들면 초당 수백 개의 쓰레기가 생겨 GC 가 돕니다.
-            //   그래서 숫자(키)를 비교해서 달라졌을 때만 글자를 바꿉니다.
-            // ─────────────────────────────────────────
-
-            // 상단 — 판 · 맵 · 관전
             int titleKey = ((int)_phase * 1000 + _roundNo) * 10 + _mapKind * 2 + (_inMatch ? 1 : 0);
             if (titleKey != _hudKeys[0])
             {
@@ -930,7 +832,6 @@ namespace AnimalFighter
 
             if (_phase == ClientPhase.Login) return;
 
-            // ── 내 정보 ──
             bool playing = _phase == ClientPhase.Playing && _inMatch;
             bool spectating = _phase == ClientPhase.Playing && !_inMatch;
             int ch = Mathf.Clamp(playing ? _me.Character : _selectedChar, 0, 3);
@@ -965,7 +866,6 @@ namespace AnimalFighter
                 _hudHp.text = dead ? "탈락" : $"{hp} / {maxHp}";
             }
 
-            // 스킬 — 막대는 매 프레임, 글자는 0.1초 단위가 바뀔 때만
             float skillTotal = GameConfig.SkillTicks[ch] * GameConfig.TICK;
             float skillLeft = Mathf.Max(0f, _skillTimer);
             bool cooling = playing && !dead && skillLeft > 0f;
@@ -978,7 +878,6 @@ namespace AnimalFighter
                 _hudSkill.text = dead ? "" : cooling ? $"{GameConfig.SkillNames[ch]}  {skillLeft:0.0}초" : $"Shift  {GameConfig.SkillNames[ch]}  준비";
             }
 
-            // 버프 — 남은 초가 바뀔 때만
             int speedLeft = playing ? Mathf.CeilToInt(Mathf.Max(0f, _buffUntil[1] - Time.time)) : 0;
             int powerLeft = playing ? Mathf.CeilToInt(Mathf.Max(0f, _buffUntil[2] - Time.time)) : 0;
             int buffKey = ((speedLeft * 100 + powerLeft) * 2 + (playing && _me.Shield ? 1 : 0)) * 2 + (playing && _me.Invincible ? 1 : 0);
@@ -994,7 +893,6 @@ namespace AnimalFighter
                 _hudBuff.text = buffs.Length > 0 ? buffs.ToString() : (spectating ? "관전 중" : "");
             }
 
-            // 예측 상태 (6주차 시연용) + 늦게 와서 버린 UDP 패킷 수 (5주차)
             int stale = _udp != null ? _udp.StaleDropped : 0;
             int predictKey = !playing ? -1 : ((_predictOn ? 1 : 0) * 100 + _pendingInputs.Count) * 100000 + _corrections * 100 + Mathf.Min(stale, 99);
             if (predictKey != _hudKeys[8])
