@@ -47,6 +47,7 @@ namespace AnimalFighter
             public float GrowTo;            // 0 이면 크기 그대로
             public TextMesh Text;
             public SpriteRenderer Sprite;
+            public bool Pooled;             // 끝나면 지우지 않고 풀로 돌려보냄
         }
 
         private Transform _boardRoot;
@@ -54,7 +55,7 @@ namespace AnimalFighter
         private string _theme = "";
         private readonly Dictionary<int, PlayerView> _views   = new Dictionary<int, PlayerView>();
         private readonly Dictionary<int, GameObject> _items   = new Dictionary<int, GameObject>();
-        private readonly Dictionary<int, GameObject> _bullets = new Dictionary<int, GameObject>();
+        private readonly Dictionary<int, SpriteRenderer> _bullets = new Dictionary<int, SpriteRenderer>();
         private readonly Dictionary<int, Vector3>    _bulletTargets = new Dictionary<int, Vector3>();
         private readonly List<Fx> _fx = new List<Fx>();
 
@@ -62,6 +63,7 @@ namespace AnimalFighter
         private readonly bool[,] _holes = new bool[GameConfig.MAP_WIDTH, GameConfig.MAP_HEIGHT];
         private readonly GameObject[,] _holeObjs = new GameObject[GameConfig.MAP_WIDTH, GameConfig.MAP_HEIGHT];
         private readonly GameObject[,] _warnObjs = new GameObject[GameConfig.MAP_WIDTH, GameConfig.MAP_HEIGHT];
+        private readonly List<SpriteRenderer> _warnList = new List<SpriteRenderer>();   // 깜빡일 칸만 (240칸을 매 프레임 훑지 않게)
         private readonly GameObject[] _zoneStrips = new GameObject[4];
 
         // 도트 맵
@@ -90,12 +92,43 @@ namespace AnimalFighter
             }
 
             cam.orthographic       = true;
-            // 화면 세로 18칸 (720px → 한 칸 40px) — 맵(벽 포함 22 x 14칸)이 가운데 880 x 560px 를 씀
-            //   양옆 200px 은 UI 칸 (GameManager.UI.cs 그림 참고) · 위 상단 바만큼 살짝 아래로
-            cam.orthographicSize   = 9f;
-            cam.transform.position = new Vector3(0, 0.3f, -10);
             cam.backgroundColor    = GameConfig.ColorBackground;
             cam.clearFlags         = CameraClearFlags.SolidColor;
+            _cam = cam;
+            FitCamera();
+        }
+
+        private Camera _cam;
+        private int _fitW, _fitH;
+
+        /// <summary>
+        /// 화면 크기에 맞춰 카메라 조절 — 맵이 양옆 UI 칸(200px) 사이, 상단 바 아래에 꼭 맞게
+        ///
+        ///   1280 x 720 이면 : 한 칸 40px · 맵(벽 포함 22 x 14칸) 880 x 560px · orthographicSize 9
+        ///   창 크기가 바뀌었을 때만 다시 계산합니다 (매 프레임 계산 안 함).
+        /// </summary>
+        private void FitCamera()
+        {
+            if (_cam == null || (_fitW == Screen.width && _fitH == Screen.height)) return;
+            _fitW = Screen.width;
+            _fitH = Screen.height;
+            if (_fitW <= 0 || _fitH <= 0) return;
+
+            // UI 를 1280x720 보다 작게 줄이지 않는 쪽으로 맞춤 (16:9 보다 넓으면 세로, 아니면 가로 기준)
+            if (_scaler != null) _scaler.matchWidthOrHeight = (float)_fitW / _fitH > 16f / 9f ? 1f : 0f;
+            float s = Mathf.Min(_fitW / 1280f, _fitH / 720f);           // UI 1px 이 화면에서 몇 px 인가
+
+            float side   = (SIDE_W + MARGIN * 2) * s;                     // 양옆 UI 칸
+            float top    = (TOP_H + MARGIN) * s;                          // 상단 바
+            float bottom = 36f * s;                                       // 도움말 줄
+            float availW = _fitW - side * 2, availH = _fitH - top - bottom;
+
+            float ppu = Mathf.Min(availW / (GameConfig.MAP_WIDTH + 2), availH / (GameConfig.MAP_HEIGHT + 2));   // 한 칸 = 몇 px
+            if (ppu <= 1f) return;
+
+            _cam.orthographicSize   = _fitH / (2f * ppu);
+            float boardCenter       = bottom + availH * 0.5f;            // 화면 아래에서 맵 가운데까지 px
+            _cam.transform.position = new Vector3(0, (_fitH * 0.5f - boardCenter) / ppu, -10);
         }
 
         private void BuildBoard()
@@ -154,6 +187,40 @@ namespace AnimalFighter
             sr.sprite = sprite;
             sr.sortingOrder = order;
             return sr;
+        }
+
+        // ─────────────────────────────────────────
+        // 오브젝트 풀 — 총알 · 효과 링
+        //
+        //   총알은 1초에 수십 개씩 생기고 사라집니다 (여우 연사 · 부채꼴 · 총알 난사 맵).
+        //   그때마다 new GameObject / Destroy 를 하면 메모리 쓰레기가 쌓여 가끔 화면이 멈칫합니다 (GC).
+        //   그래서 다 쓴 것은 지우지 않고 꺼 두었다가(SetActive false) 다음에 다시 씁니다.
+        // ─────────────────────────────────────────
+        private readonly Stack<SpriteRenderer> _spritePool = new Stack<SpriteRenderer>();
+        private int _poolCreated, _poolReused;
+
+        private SpriteRenderer RentSprite(Sprite sprite, Color color, Vector3 pos, float scale, int order)
+        {
+            SpriteRenderer sr = null;
+            while (_spritePool.Count > 0 && sr == null) sr = _spritePool.Pop();   // 씬 정리로 지워진 것은 건너뜀
+            if (sr != null) { sr.gameObject.SetActive(true); _poolReused++; }
+            else            { sr = new GameObject("Pooled").AddComponent<SpriteRenderer>(); _poolCreated++; }
+
+            Transform t = sr.transform;
+            t.SetPositionAndRotation(pos, Quaternion.identity);
+            t.localScale    = Vector3.one * scale;
+            sr.sprite       = sprite;
+            sr.color        = color;
+            sr.flipX        = false;
+            sr.sortingOrder = order;
+            return sr;
+        }
+
+        private void ReturnSprite(SpriteRenderer sr)
+        {
+            if (sr == null) return;
+            sr.gameObject.SetActive(false);
+            _spritePool.Push(sr);
         }
 
         /// <summary>맵에 맞는 바닥 · 벽으로 바꾸기 (판 시작 · 대기실)</summary>
@@ -236,9 +303,11 @@ namespace AnimalFighter
                     crack.transform.localScale = Vector3.one / 0.92f;
                 }
                 _warnObjs[x, y] = warn;
+                _warnList.Add(warn.GetComponent<SpriteRenderer>());
             }
             else if (!on && _warnObjs[x, y] != null)
             {
+                _warnList.Remove(_warnObjs[x, y].GetComponent<SpriteRenderer>());
                 Destroy(_warnObjs[x, y]);
                 _warnObjs[x, y] = null;
             }
@@ -253,6 +322,7 @@ namespace AnimalFighter
                     if (_holeObjs[x, y] != null) { Destroy(_holeObjs[x, y]); _holeObjs[x, y] = null; }
                     if (_warnObjs[x, y] != null) { Destroy(_warnObjs[x, y]); _warnObjs[x, y] = null; }
                 }
+            _warnList.Clear();
             SetZone(0, 0, GameConfig.MAP_WIDTH - 1, GameConfig.MAP_HEIGHT - 1);
         }
 
@@ -327,8 +397,14 @@ namespace AnimalFighter
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;
             tm.color = color;
+            // 폰트를 직접 넣어야 함 — AddComponent 로 만든 TextMesh 는 폰트가 비어 있어서 아무것도 안 그려질 수 있음
+            tm.font = UIBuilder.DefaultFont;
             MeshRenderer mr = go.GetComponent<MeshRenderer>();
-            if (mr != null) mr.sortingOrder = order;
+            if (mr != null)
+            {
+                if (tm.font != null) mr.sharedMaterial = tm.font.material;
+                mr.sortingOrder = order;
+            }
             return tm;
         }
 
@@ -450,9 +526,13 @@ namespace AnimalFighter
         // ─────────────────────────────────────────
         // 총알 · 아이템
         // ─────────────────────────────────────────
+        private readonly HashSet<int> _aliveIds = new HashSet<int>();     // 매번 new 하지 않고 재사용
+        private readonly List<int>    _goneIds  = new List<int>();
+
         private void SyncBullets(List<RemoteBullet> bullets)
         {
-            var alive = new HashSet<int>();
+            HashSet<int> alive = _aliveIds;
+            alive.Clear();
             foreach (var b in bullets)
             {
                 alive.Add(b.BulletId);
@@ -461,33 +541,31 @@ namespace AnimalFighter
 
                 if (_bullets.ContainsKey(b.BulletId)) continue;
 
-                GameObject go;
+                SpriteRenderer sr;
                 if (_pixel)
                 {
                     int ownerChar = -1;
                     if (b.OwnerId != 0 && _views.TryGetValue(b.OwnerId, out PlayerView owner)) ownerChar = owner.Character;
                     if (b.OwnerId == _myPlayerId) ownerChar = _me.Character;
 
-                    SpriteRenderer sr = MakeSprite($"Bullet_{b.BulletId}", PixelArt.Projectile(ownerChar), pos, ORDER_BULLET, null);
-                    go = sr.gameObject;
-                    go.transform.localScale = Vector3.one * 1.15f;
+                    sr = RentSprite(PixelArt.Projectile(ownerChar), Color.white, pos, 1.15f, ORDER_BULLET);
                     if (b.Dx != 0 || b.Dy != 0)
-                        go.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(b.Dy, b.Dx) * Mathf.Rad2Deg);
+                        sr.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(b.Dy, b.Dx) * Mathf.Rad2Deg);
                 }
                 else
                 {
                     Color c = b.OwnerId == 0 ? GameConfig.ColorBulletEnv
                             : b.OwnerId == _myPlayerId ? GameConfig.ColorBulletMine : GameConfig.ColorBullet;
-                    go = SpriteFactory.CreateSpriteObject($"Bullet_{b.BulletId}", SpriteFactory.Circle, c, pos, 0.28f, ORDER_BULLET, null);
+                    sr = RentSprite(SpriteFactory.Circle, c, pos, 0.28f, ORDER_BULLET);
                 }
-                _bullets[b.BulletId] = go;
+                _bullets[b.BulletId] = sr;
             }
 
-            var gone = new List<int>();
-            foreach (var id in _bullets.Keys) if (!alive.Contains(id)) gone.Add(id);
-            foreach (int id in gone)
+            _goneIds.Clear();
+            foreach (var id in _bullets.Keys) if (!alive.Contains(id)) _goneIds.Add(id);
+            foreach (int id in _goneIds)
             {
-                if (_bullets[id] != null) Destroy(_bullets[id]);
+                ReturnSprite(_bullets[id]);
                 _bullets.Remove(id);
                 _bulletTargets.Remove(id);
             }
@@ -495,7 +573,7 @@ namespace AnimalFighter
 
         private void ClearBullets()
         {
-            foreach (var g in _bullets.Values) if (g != null) Destroy(g);
+            foreach (var sr in _bullets.Values) ReturnSprite(sr);
             _bullets.Clear();
             _bulletTargets.Clear();
         }
@@ -542,7 +620,7 @@ namespace AnimalFighter
             _items.Clear();
             ClearBullets();
             ClearMapState();
-            foreach (var f in _fx) if (f.Go != null) Destroy(f.Go);
+            foreach (var f in _fx) EndFx(f);
             _fx.Clear();
             ApplyTheme(0);
         }
@@ -560,8 +638,8 @@ namespace AnimalFighter
 
         private void Ring(Vector3 pos, Color color, float grow, float life)
         {
-            GameObject go = SpriteFactory.CreateSpriteObject("Ring", SpriteFactory.Circle, color, pos, 0.4f, 7, null);
-            _fx.Add(new Fx { Go = go, Life = life, MaxLife = life, GrowTo = grow, Sprite = go.GetComponent<SpriteRenderer>() });
+            SpriteRenderer sr = RentSprite(SpriteFactory.Circle, color, pos, 0.4f, 7);
+            _fx.Add(new Fx { Go = sr.gameObject, Life = life, MaxLife = life, GrowTo = grow, Sprite = sr, Pooled = true });
         }
 
         private void SkillEffect(int character, Vector3 pos)
@@ -581,17 +659,28 @@ namespace AnimalFighter
             Ring(pos, new Color(1f, 0.95f, 0.5f, 0.7f), 0.6f, 0.08f);
         }
 
+        private void EndFx(Fx f)
+        {
+            if (f.Go == null) return;
+            if (f.Pooled) ReturnSprite(f.Sprite);
+            else Destroy(f.Go);
+        }
+
         /// <summary>매 프레임 — 보간 · 걷는 그림 · 깜빡임 · 효과</summary>
         private void UpdateView()
         {
+            float follow       = 1f - Mathf.Exp(-14f * Time.deltaTime);   // 캐릭터 보간
+            float bulletFollow = 1f - Mathf.Exp(-22f * Time.deltaTime);   // 총알 보간
+
             foreach (var kv in _views)
             {
                 PlayerView v = kv.Value;
                 if (v.Root == null) continue;
 
                 // 다른 사람은 보간 (5주차) — 초당 30번 오는 위치 사이를 부드럽게
+                //   Lerp(현재, 목표, dt x 14) 는 프레임이 빠를수록 덜 따라가서, 프레임 수와 상관없게 바꿈
                 if (!v.IsMe)
-                    v.Root.transform.position = Vector3.Lerp(v.Root.transform.position, v.Target, Time.deltaTime * 14f);
+                    v.Root.transform.position = Vector3.Lerp(v.Root.transform.position, v.Target, follow);
 
                 if (v.FlashTime > 0f) v.FlashTime -= Time.deltaTime;
 
@@ -622,7 +711,7 @@ namespace AnimalFighter
             {
                 if (kv.Value == null) continue;
                 if (_bulletTargets.TryGetValue(kv.Key, out Vector3 t))
-                    kv.Value.transform.position = Vector3.Lerp(kv.Value.transform.position, t, Time.deltaTime * 22f);
+                    kv.Value.transform.position = Vector3.Lerp(kv.Value.transform.position, t, bulletFollow);
             }
 
             // 아이템은 둥실둥실
@@ -632,14 +721,12 @@ namespace AnimalFighter
                         kv.Value.transform.localScale = Vector3.one * (0.85f + Mathf.Sin(Time.time * 3f + kv.Key) * 0.04f);
 
             // 붕괴 경고 깜빡임
-            float a = 0.25f + 0.45f * Mathf.Abs(Mathf.Sin(Time.time * 10f));
-            for (int x = 0; x < GameConfig.MAP_WIDTH; x++)
-                for (int y = 0; y < GameConfig.MAP_HEIGHT; y++)
-                    if (_warnObjs[x, y] != null)
-                    {
-                        var sr = _warnObjs[x, y].GetComponent<SpriteRenderer>();
-                        Color c = GameConfig.ColorWarn; c.a = a; sr.color = c;
-                    }
+            if (_warnList.Count > 0)
+            {
+                Color c = GameConfig.ColorWarn;
+                c.a = 0.25f + 0.45f * Mathf.Abs(Mathf.Sin(Time.time * 10f));
+                foreach (var sr in _warnList) if (sr != null) sr.color = c;
+            }
 
             // 효과
             for (int i = _fx.Count - 1; i >= 0; i--)
@@ -648,7 +735,7 @@ namespace AnimalFighter
                 f.Life -= Time.deltaTime;
                 if (f.Go == null || f.Life <= 0f)
                 {
-                    if (f.Go != null) Destroy(f.Go);
+                    EndFx(f);
                     _fx.RemoveAt(i);
                     continue;
                 }

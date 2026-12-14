@@ -98,23 +98,37 @@ namespace AnimalFighter
             Application.runInBackground = true;   // 창 두 개를 띄워도 둘 다 돌아가게
 
             ReadCommandLine();
+
+            // 실행 파일은 1280 x 720 창으로 (한 PC 에서 두 개 띄워 시험하기 좋게)
+            //   -screen-width 같은 Unity 기본 인자를 주면 그쪽을 따름
+            if (!Application.isEditor && !HasArg("-screen-width") && !HasArg("-screen-fullscreen"))
+                Screen.SetResolution(1280, 720, FullScreenMode.Windowed);
+
             SetupCamera();
             BuildBoard();
             BuildUI();
 
             ShowLogin("닉네임을 적고 Enter (또는 입장)");
+            if (_autoLogin) SubmitLogin();
         }
+
+        private bool _autoLogin;
+
+        private static bool HasArg(string name)
+            => System.Array.IndexOf(System.Environment.GetCommandLineArgs(), name) >= 0;
 
         /// <summary>
         /// 실행 인자
         ///   -nick 홍길동    닉네임 미리 채우기
         ///   -ip 192.168.0.5 서버 주소 (기본 127.0.0.1)
         ///   -char 2         캐릭터 미리 고르기 (0 토끼 · 1 곰 · 2 여우 · 3 거북)
+        ///   -auto           로그인 화면을 건너뛰고 바로 접속 (시험용)
         /// </summary>
         private void ReadCommandLine()
         {
             string[] args = System.Environment.GetCommandLineArgs();
             _nickname = DefaultNickname();
+            _autoLogin = System.Array.IndexOf(args, "-auto") >= 0;
             for (int i = 0; i < args.Length - 1; i++)
             {
                 if (args[i] == "-nick" && !string.IsNullOrWhiteSpace(args[i + 1])) _nickname = args[i + 1];
@@ -199,6 +213,7 @@ namespace AnimalFighter
             ProcessBullets();          // UDP 총알
             ProcessItems();            // UDP 아이템
 
+            FitCamera();               // 창 크기가 바뀌었을 때만 카메라 다시 맞춤
             UpdateView();              // 보간 · 효과 · 깜빡임
             UpdateTimers();
             UpdateHud();
@@ -442,6 +457,15 @@ namespace AnimalFighter
             if (_me.X != beforeX || _me.Y != beforeY) _corrections++;
 
             DrawLocalPlayer();
+        }
+
+        /// <summary>
+        /// 창이 뒤에 있으면 초당 30프레임으로 — 한 PC 에서 클라이언트 두 개를 띄울 때 CPU 를 덜 씀
+        ///   (runInBackground 라 네트워크 처리는 계속 됨)
+        /// </summary>
+        private void OnApplicationFocus(bool focus)
+        {
+            Application.targetFrameRate = focus ? 60 : 30;
         }
 
         private void OnApplicationQuit()

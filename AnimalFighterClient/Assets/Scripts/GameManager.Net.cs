@@ -197,7 +197,12 @@ namespace AnimalFighter
             FloatText(pos, $"-{damage}", attackerId == _myPlayerId ? GameConfig.ColorMe : new Color(1f, 0.45f, 0.45f));
             if (v != null) v.FlashTime = 0.15f;
 
-            if (victimId == _myPlayerId) DamageFlash();
+            if (victimId == _myPlayerId)
+            {
+                DamageFlash();
+                // HIT 는 TCP 라 STATE(UDP)보다 먼저 올 수 있음 — 내 HP 칸이 숫자 뜨는 것과 같이 줄게 바로 반영
+                _me.Hp = Mathf.Max(0, JsonUtilityWrapper.GetInt(json, "Hp"));
+            }
         }
 
         // ── 33 탈락 ──
@@ -223,6 +228,9 @@ namespace AnimalFighter
             {
                 Banner("탈락! 관전 중입니다", new Color(1f, 0.45f, 0.45f), 3f);
                 _pendingInputs.Clear();
+                // 탈락은 TCP(놓치지 않음)로 오니 바로 반영 — 다음 STATE 를 기다리는 동안 "살아 있는" 화면이 안 보이게
+                _me.Hp = 0;
+                _me.Flags &= ~GameConfig.FLAG_ALIVE;
             }
             else if (killerId == _myPlayerId)
             {

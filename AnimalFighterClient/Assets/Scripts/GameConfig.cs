@@ -31,10 +31,10 @@ namespace AnimalFighter
         // ── 캐릭터 ── (서버 GameRules.DefaultCharacters · sql/schema.sql 과 같은 순서 · 같은 값)
         public static readonly string[] CharNames   = { "토끼", "곰", "여우", "거북" };
         public static readonly string[] CharLetters = { "토", "곰", "여", "거" };
-        public static readonly int[]    CharHp      = { 90, 135, 90, 100 };
+        public static readonly int[]    CharHp      = { 95, 135, 90, 100 };
         public static readonly int[]    StepTicks   = { 3, 5, 4, 4 };       // 한 칸 걷는 틱
         public static readonly int[]    FireTicks   = { 12, 18, 9, 15 };    // 발사 쿨타임 틱 (0.4 · 0.6 · 0.3 · 0.5초)
-        public static readonly int[]    SkillTicks  = { 152, 212, 182, 242 }; // 스킬 쿨타임 틱 (5 · 7 · 6 · 8초)
+        public static readonly int[]    SkillTicks  = { 152, 212, 182, 303 }; // 스킬 쿨타임 틱 (5 · 7 · 6 · 10초)
         public static readonly string[] SkillNames  = { "깡총", "포효", "부채꼴", "껍질" };
         public static readonly int[]    CharDamage  = { 16, 14, 13, 14 };   // 총알 피해 (보여주기용 · 판정은 서버)
         public static readonly int[]    CharReduce  = { 0, 0, 0, 20 };      // 받는 피해 감소 %

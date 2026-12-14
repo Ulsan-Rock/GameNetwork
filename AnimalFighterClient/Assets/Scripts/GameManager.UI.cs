@@ -44,6 +44,9 @@ namespace AnimalFighter
         private Text  _hudName, _hudRole, _hudHp, _hudSkill, _hudBuff, _predictText;
         private Image _hudHpBar, _hudSkillBar, _hudPortrait;
         private int   _hudPortraitChar = -1;
+        private readonly int[] _hudKeys = { int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue,
+                                            int.MinValue, int.MinValue, int.MinValue, int.MinValue };   // 글자를 마지막으로 바꿀 때의 값
+        private string _hudNick;
         private readonly float[] _buffUntil = new float[4];
 
         // 왼쪽 : 채팅
@@ -109,6 +112,7 @@ namespace AnimalFighter
 
         // 맞았을 때 화면 붉게
         private Image _damageOverlay;
+        private CanvasScaler _scaler;
 
         // ─────────────────────────────────────────
         // 작은 도우미 — 앵커 하나(anchorMin = anchorMax)로 붙이는 경우가 대부분이라
@@ -171,6 +175,9 @@ namespace AnimalFighter
         private void BuildUI()
         {
             Canvas canvas = UIBuilder.CreateCanvas("GameCanvas");
+            _scaler = canvas.GetComponent<CanvasScaler>();
+            _fitW = 0;           // UI 비율 기준이 생겼으니 카메라도 다시 맞춤
+            FitCamera();
             Transform root = canvas.transform;
             UIBuilder.EnsureEventSystem();
 
@@ -347,7 +354,7 @@ namespace AnimalFighter
         private void BuildLobbyPanel(Transform root)
         {
             // 왼쪽 채팅 칸만 남기고 덮음
-            Image p = Stretch(root, "LobbyPanel", new Color(0.04f, 0.05f, 0.11f, 0.97f),
+            Image p = Stretch(root, "LobbyPanel", new Color(0.04f, 0.05f, 0.11f, 1f),
                 MARGIN + SIDE_W + MARGIN, MARGIN, TOP_H + MARGIN, 36);
             _lobbyPanel = p.gameObject;
             Transform t = p.transform;
@@ -460,7 +467,7 @@ namespace AnimalFighter
         // ─────────────────────────────────────────
         private void BuildResultPanel(Transform root)
         {
-            Image p = Pnl(root, "ResultPanel", new Color(0.04f, 0.05f, 0.11f, 0.95f), CC, CC, new Vector2(0, -12), new Vector2(860, 420));
+            Image p = Pnl(root, "ResultPanel", new Color(0.04f, 0.05f, 0.11f, 1f), CC, CC, new Vector2(0, -12), new Vector2(860, 420));
             _resultPanel = p.gameObject;
             Transform t = p.transform;
 
@@ -817,7 +824,8 @@ namespace AnimalFighter
 
         private void DamageFlash()
         {
-            if (_damageOverlay != null) _damageOverlay.color = new Color(1f, 0.1f, 0.1f, 0.28f);
+            // 여러 발을 연달아 맞아도 화면 전체가 빨갛게 덮이지 않게 옅게 · 빨리 사라지게
+            if (_damageOverlay != null) _damageOverlay.color = new Color(1f, 0.1f, 0.1f, 0.15f);
         }
 
         private void SetStatus(string text, Color color)
@@ -868,45 +876,75 @@ namespace AnimalFighter
             if (_damageOverlay != null && _damageOverlay.color.a > 0f)
             {
                 Color c = _damageOverlay.color;
-                c.a = Mathf.Max(0f, c.a - Time.deltaTime * 0.8f);
+                c.a = Mathf.Max(0f, c.a - Time.deltaTime * 0.6f);
                 _damageOverlay.color = c;
             }
 
-            // 상단
-            string mapName = GameConfig.MapNames[Mathf.Clamp(_mapKind, 0, 2)];
-            _titleText.text = _phase switch
-            {
-                ClientPhase.Playing => $"애니멀 파이터 · {_roundNo}판 · {mapName}{(_inMatch ? "" : " (관전)")}",
-                ClientPhase.Result  => $"애니멀 파이터 · {_roundNo}판 결과",
-                ClientPhase.Login   => "애니멀 파이터",
-                _                   => "애니멀 파이터 · 대기실",
-            };
+            // ─────────────────────────────────────────
+            // 글자는 "바뀌었을 때만" 새로 만듭니다
+            //   매 프레임 $"..." 로 문자열을 만들면 초당 수백 개의 쓰레기가 생겨 GC 가 돕니다.
+            //   그래서 숫자(키)를 비교해서 달라졌을 때만 글자를 바꿉니다.
+            // ─────────────────────────────────────────
 
-            if (_phase == ClientPhase.Playing || _phase == ClientPhase.Countdown)
+            // 상단 — 판 · 맵 · 관전
+            int titleKey = ((int)_phase * 1000 + _roundNo) * 10 + _mapKind * 2 + (_inMatch ? 1 : 0);
+            if (titleKey != _hudKeys[0])
             {
-                int sec = Mathf.CeilToInt(_remainTime);
-                _timeText.text = sec.ToString();
+                _hudKeys[0] = titleKey;
+                string mapName = GameConfig.MapNames[Mathf.Clamp(_mapKind, 0, 2)];
+                _titleText.text = _phase switch
+                {
+                    ClientPhase.Playing => $"애니멀 파이터 · {_roundNo}판 · {mapName}{(_inMatch ? "" : " (관전)")}",
+                    ClientPhase.Result  => $"애니멀 파이터 · {_roundNo}판 결과",
+                    ClientPhase.Login   => "애니멀 파이터",
+                    _                   => "애니멀 파이터 · 대기실",
+                };
+            }
+
+            bool timed = _phase == ClientPhase.Playing || _phase == ClientPhase.Countdown;
+            int sec = timed ? Mathf.CeilToInt(_remainTime) : -1;
+            if (sec != _hudKeys[1])
+            {
+                _hudKeys[1] = sec;
+                _timeText.text  = timed ? sec.ToString() : "";
                 _timeText.color = (_phase == ClientPhase.Playing && sec <= 10) ? new Color(0.98f, 0.38f, 0.40f) : Color.white;
             }
-            else _timeText.text = "";
 
-            _aliveText.text = _phase == ClientPhase.Playing ? $"생존 {_aliveCount}명" : "";
+            int alive = _phase == ClientPhase.Playing ? _aliveCount : -1;
+            if (alive != _hudKeys[2])
+            {
+                _hudKeys[2] = alive;
+                _aliveText.text = alive >= 0 ? $"생존 {alive}명" : "";
+            }
 
             if (_phase == ClientPhase.Result && _resultNextIn > 0f)
             {
                 _resultNextIn -= Time.deltaTime;
-                _resultHint.text = $"{Mathf.CeilToInt(Mathf.Max(0, _resultNextIn))}초 뒤 대기실 · 준비해 두면 바로 다음 판 (F){(_ready ? "  <color=#7dff9a>준비됨</color>" : "")}";
+                int left = Mathf.CeilToInt(Mathf.Max(0, _resultNextIn)) * 2 + (_ready ? 1 : 0);
+                if (left != _hudKeys[3])
+                {
+                    _hudKeys[3] = left;
+                    _resultHint.text = $"{left / 2}초 뒤 대기실 · 준비해 두면 바로 다음 판 (F){(_ready ? "  <color=#7dff9a>준비됨</color>" : "")}";
+                }
             }
 
             if (_phase == ClientPhase.Login) return;
 
             // ── 내 정보 ──
             bool playing = _phase == ClientPhase.Playing && _inMatch;
-            int ch = Mathf.Clamp(playing ? _me.Character : _selectedChar, 0, 3);
-            _hudName.text = Escape(_nickname);
             bool spectating = _phase == ClientPhase.Playing && !_inMatch;
-            _hudRole.text = $"{GameConfig.CharNames[ch]} · {(spectating ? "다음 판" : GameConfig.CharRoles[ch])}";
+            int ch = Mathf.Clamp(playing ? _me.Character : _selectedChar, 0, 3);
             bool dead = playing && !_me.Alive;
+
+            if (!ReferenceEquals(_hudNick, _nickname)) { _hudNick = _nickname; _hudName.text = Escape(_nickname); }
+
+            int roleKey = ch * 2 + (spectating ? 1 : 0);
+            if (roleKey != _hudKeys[4])
+            {
+                _hudKeys[4] = roleKey;
+                _hudRole.text = $"{GameConfig.CharNames[ch]} · {(spectating ? "다음 판" : GameConfig.CharRoles[ch])}";
+            }
+
             int portraitKey = dead ? 100 + ch : ch;
             if (portraitKey != _hudPortraitChar)
             {
@@ -917,36 +955,55 @@ namespace AnimalFighter
             int hp = playing ? _me.Hp : GameConfig.CharHp[ch];
             int maxHp = playing ? Mathf.Max(1, _me.MaxHp) : GameConfig.CharHp[ch];
             if (dead) hp = 0;
-            float ratio = Mathf.Clamp01((float)hp / maxHp);
-            UIBuilder.SetBar(_hudHpBar, ratio);
-            _hudHpBar.color = HpColor(ratio);
-            _hudHp.text = dead ? "탈락" : $"{hp} / {maxHp}";
-
-            float skillTotal = GameConfig.SkillTicks[ch] * GameConfig.TICK;
-            float left = Mathf.Max(0f, _skillTimer);
-            bool cooling = playing && left > 0f;
-            UIBuilder.SetBar(_hudSkillBar, cooling ? 1f - left / skillTotal : 1f);
-            _hudSkillBar.color = cooling ? new Color(0.4f, 0.5f, 0.75f) : new Color(0.55f, 0.7f, 1f);
-            _hudSkill.text = cooling ? $"{GameConfig.SkillNames[ch]}  {left:0.0}초" : $"Shift  {GameConfig.SkillNames[ch]}  준비";
-
-            var buffs = new StringBuilder();
-            if (playing)
+            int hpKey = dead ? -1 : hp * 1000 + maxHp;
+            if (hpKey != _hudKeys[5])
             {
-                for (int i = 1; i <= 2; i++)
-                {
-                    float t = _buffUntil[i] - Time.time;
-                    if (t > 0f) buffs.Append($"{GameConfig.ItemNames[i]} {t:0}s  ");
-                }
-                if (_me.Shield) buffs.Append("방패  ");
-                if (_me.Invincible) buffs.Append("껍질");
+                _hudKeys[5] = hpKey;
+                float ratio = Mathf.Clamp01((float)hp / maxHp);
+                UIBuilder.SetBar(_hudHpBar, ratio);
+                _hudHpBar.color = HpColor(ratio);
+                _hudHp.text = dead ? "탈락" : $"{hp} / {maxHp}";
             }
-            _hudBuff.text = buffs.Length > 0 ? buffs.ToString()
-                          : (_phase == ClientPhase.Playing && !_inMatch ? "관전 중" : "");
 
-            // 예측 상태 (6주차 시연용) — 걸을 수 있을 때만
-            _predictText.text = !playing ? "" : _predictOn
-                ? $"예측 ON · 대기 {_pendingInputs.Count} · 보정 {_corrections}"
-                : "예측 OFF (P)";
+            // 스킬 — 막대는 매 프레임, 글자는 0.1초 단위가 바뀔 때만
+            float skillTotal = GameConfig.SkillTicks[ch] * GameConfig.TICK;
+            float skillLeft = Mathf.Max(0f, _skillTimer);
+            bool cooling = playing && !dead && skillLeft > 0f;
+            UIBuilder.SetBar(_hudSkillBar, dead ? 0f : cooling ? 1f - skillLeft / skillTotal : 1f);
+            int skillKey = dead ? -2 : cooling ? Mathf.CeilToInt(skillLeft * 10f) * 4 + ch : -10 - ch;
+            if (skillKey != _hudKeys[6])
+            {
+                _hudKeys[6] = skillKey;
+                _hudSkillBar.color = cooling ? new Color(0.4f, 0.5f, 0.75f) : new Color(0.55f, 0.7f, 1f);
+                _hudSkill.text = dead ? "" : cooling ? $"{GameConfig.SkillNames[ch]}  {skillLeft:0.0}초" : $"Shift  {GameConfig.SkillNames[ch]}  준비";
+            }
+
+            // 버프 — 남은 초가 바뀔 때만
+            int speedLeft = playing ? Mathf.CeilToInt(Mathf.Max(0f, _buffUntil[1] - Time.time)) : 0;
+            int powerLeft = playing ? Mathf.CeilToInt(Mathf.Max(0f, _buffUntil[2] - Time.time)) : 0;
+            int buffKey = ((speedLeft * 100 + powerLeft) * 2 + (playing && _me.Shield ? 1 : 0)) * 2 + (playing && _me.Invincible ? 1 : 0);
+            buffKey = buffKey * 2 + (spectating ? 1 : 0);
+            if (buffKey != _hudKeys[7])
+            {
+                _hudKeys[7] = buffKey;
+                var buffs = new StringBuilder();
+                if (speedLeft > 0) buffs.Append($"{GameConfig.ItemNames[1]} {speedLeft}s  ");
+                if (powerLeft > 0) buffs.Append($"{GameConfig.ItemNames[2]} {powerLeft}s  ");
+                if (playing && _me.Shield) buffs.Append("방패  ");
+                if (playing && _me.Invincible) buffs.Append("껍질");
+                _hudBuff.text = buffs.Length > 0 ? buffs.ToString() : (spectating ? "관전 중" : "");
+            }
+
+            // 예측 상태 (6주차 시연용) + 늦게 와서 버린 UDP 패킷 수 (5주차)
+            int stale = _udp != null ? _udp.StaleDropped : 0;
+            int predictKey = !playing ? -1 : ((_predictOn ? 1 : 0) * 100 + _pendingInputs.Count) * 100000 + _corrections * 100 + Mathf.Min(stale, 99);
+            if (predictKey != _hudKeys[8])
+            {
+                _hudKeys[8] = predictKey;
+                _predictText.text = !playing ? "" : _predictOn
+                    ? $"예측 ON · 대기 {_pendingInputs.Count} · 보정 {_corrections} · 늦은 패킷 {stale}"
+                    : $"예측 OFF (P) · 늦은 패킷 {stale}";
+            }
         }
     }
 }

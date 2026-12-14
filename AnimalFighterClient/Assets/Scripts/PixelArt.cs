@@ -7,6 +7,7 @@ namespace AnimalFighter
     /// 도트 그래픽 불러오기
     ///
     ///   그림 : Assets/Resources/PixelArt/*.png  (tools/pixelart/make_pixelart.py 가 한 점씩 찍어서 만든 것)
+    ///          못 찾으면 StreamingAssets/PixelArt/*.png 에서 (Build 폴더의 실행 파일)
     ///   크기 : 16 x 16 픽셀 = 맵 한 칸 (총알은 8 x 8 = 반 칸)
     ///
     ///   ★ 흐릿해지지 않게 점 필터(Point)로 바꾸고, 스프라이트도 여기서 직접 만듭니다.
@@ -39,6 +40,7 @@ namespace AnimalFighter
 
             Sprite sprite = null;
             Texture2D tex = Resources.Load<Texture2D>("PixelArt/" + name);
+            if (tex == null) tex = LoadFromStreamingAssets(name);
             if (tex != null)
             {
                 tex.filterMode = FilterMode.Point;
@@ -57,21 +59,57 @@ namespace AnimalFighter
         }
 
         /// <summary>
+        /// 실행 파일 옆 폴더에서 PNG 읽기 — AnimalFighter_Data/StreamingAssets/PixelArt/이름.png
+        ///   Unity 에디터에서 빌드하면 Resources 안에 들어가지만,
+        ///   이미 빌드된 플레이어에 코드만 바꿔 넣은 실행 파일(Build 폴더)은 그림을 여기서 읽습니다.
+        /// </summary>
+        private static Texture2D LoadFromStreamingAssets(string name)
+        {
+            try
+            {
+                string path = System.IO.Path.Combine(Application.streamingAssetsPath, "PixelArt", name + ".png");
+                if (!System.IO.File.Exists(path)) return null;
+
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                if (!tex.LoadImage(System.IO.File.ReadAllBytes(path))) return null;
+                tex.name = name;
+                return tex;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning($"[도트] {name}.png 읽기 실패 : {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
         /// 캐릭터 그림 — 바라보는 방향 · 걷는 프레임
         ///   옆 그림은 오른쪽을 보고 있어서, 왼쪽은 뒤집어(flip) 씁니다.
         ///   대각선은 옆 그림으로.
         /// </summary>
+        // 캐릭터 그림은 매 프레임 쓰므로 이름 문자열을 만들지 않고 배열에 담아 둠 [캐릭터, 방향, 프레임]
+        private static readonly string[] Views = { "down", "up", "side" };
+        private static readonly Sprite[] _charSprites = new Sprite[4 * 3 * 2];
+        private static readonly bool[]   _charLoaded  = new bool[4 * 3 * 2];
+
         public static Sprite Character(int character, int dx, int dy, int frame, out bool flipX)
         {
-            string code = CharCodes[Mathf.Clamp(character, 0, 3)];
-            string view;
+            int c = Mathf.Clamp(character, 0, 3);
+            int view;
             flipX = false;
 
-            if (dx != 0)      { view = "side"; flipX = dx < 0; }
-            else if (dy > 0)  view = "up";
-            else              view = "down";
+            if (dx != 0)      { view = 2; flipX = dx < 0; }
+            else if (dy > 0)  view = 1;
+            else              view = 0;
 
-            return Get($"char_{code}_{view}_{frame & 1}");
+            int f = frame & 1;
+            int i = (c * 3 + view) * 2 + f;
+            if (!_charLoaded[i])
+            {
+                _charSprites[i] = Get($"char_{CharCodes[c]}_{Views[view]}_{f}");
+                _charLoaded[i] = true;
+            }
+            return _charSprites[i];
         }
 
         public static Sprite Portrait(int character)

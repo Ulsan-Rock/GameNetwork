@@ -28,7 +28,10 @@ namespace AnimalFighter
 
         private TcpClient _client;
         private NetworkStream _stream;
-        private bool _isConnected;
+        private volatile bool _isConnected;     // 수신 쓰레드와 메인 쓰레드가 같이 봄
+
+        /// <summary>서버 주소가 틀렸을 때 기다리는 최대 시간 — 없으면 Windows 가 20초 넘게 붙잡고 있음</summary>
+        private const int CONNECT_TIMEOUT_MS = 3000;
 
         public bool IsConnected => _isConnected;
 
@@ -50,18 +53,24 @@ namespace AnimalFighter
         {
             try
             {
-                _client = new TcpClient();
-                await _client.ConnectAsync(SERVER_IP, SERVER_PORT);
+                _client = new TcpClient { NoDelay = true };      // 채팅 · 준비를 모으지 말고 바로 보냄 (Nagle 끔)
+                Task connect = _client.ConnectAsync(SERVER_IP, SERVER_PORT);
+                if (await Task.WhenAny(connect, Task.Delay(CONNECT_TIMEOUT_MS)).ConfigureAwait(false) != connect)
+                {
+                    _client.Close();
+                    throw new TimeoutException($"{CONNECT_TIMEOUT_MS / 1000}초 안에 서버가 답하지 않습니다");
+                }
+                await connect.ConfigureAwait(false);              // 실패했으면 여기서 예외
                 _stream = _client.GetStream();
                 _isConnected = true;
 
                 Debug.Log($"[네트워크] 서버 접속 성공 ({SERVER_IP}:{SERVER_PORT})");
 
-                // 수신 루프 시작 (백그라운드)
-                _ = ReceiveLoopAsync();
+                // 수신 루프 시작 — 진짜 백그라운드 쓰레드에서 (UdpNetworkClient 설명 참고)
+                _ = Task.Run(ReceiveLoopAsync);
 
                 // 로그인 패킷 전송
-                await SendAsync(new LoginMessage { Nickname = nickname, Character = character });
+                await SendAsync(new LoginMessage { Nickname = nickname, Character = character }).ConfigureAwait(false);
 
                 return true;
             }
@@ -96,8 +105,8 @@ namespace AnimalFighter
                 Buffer.BlockCopy(body, 0, full, header.Length, body.Length);
 
                 // 4. 전송
-                await _sendLock.WaitAsync();
-                try { await _stream.WriteAsync(full, 0, full.Length); }
+                await _sendLock.WaitAsync().ConfigureAwait(false);
+                try { await _stream.WriteAsync(full, 0, full.Length).ConfigureAwait(false); }
                 finally { _sendLock.Release(); }
 
                 Debug.Log($"[송신] {json}");
@@ -119,14 +128,14 @@ namespace AnimalFighter
                 while (_isConnected)
                 {
                     // 1. 길이 헤더 4바이트 읽기
-                    byte[] header = await ReadExactAsync(4);
+                    byte[] header = await ReadExactAsync(4).ConfigureAwait(false);
                     if (header == null) break;
 
                     int bodyLength = BitConverter.ToInt32(header, 0);
                     if (bodyLength <= 0 || bodyLength > 65535) break;
 
                     // 2. 본문 읽기
-                    byte[] body = await ReadExactAsync(bodyLength);
+                    byte[] body = await ReadExactAsync(bodyLength).ConfigureAwait(false);
                     if (body == null) break;
 
                     // 3. 문자열로 변환해서 큐에 넣기
@@ -152,7 +161,7 @@ namespace AnimalFighter
 
             while (received < count)
             {
-                int n = await _stream.ReadAsync(buffer, received, count - received);
+                int n = await _stream.ReadAsync(buffer, received, count - received).ConfigureAwait(false);
                 if (n == 0) return null;   // 연결 끊김
                 received += n;
             }
@@ -226,9 +235,26 @@ namespace AnimalFighter
             return sb.ToString();
         }
 
+        /// <summary>JSON 문자열 안에 그대로 넣으면 안 되는 글자 처리 (\ " 줄바꿈 · 탭 · 제어 문자)</summary>
         private static string EscapeJson(string s)
         {
-            return s.Replace("\\", "\\\\").Replace("\"", "\\\"");
+            var sb = new StringBuilder(s.Length + 8);
+            foreach (char c in s)
+            {
+                switch (c)
+                {
+                    case '\\': sb.Append("\\\\"); break;
+                    case '"':  sb.Append("\\\""); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    default:
+                        if (c < ' ') sb.Append("\\u").Append(((int)c).ToString("x4"));
+                        else sb.Append(c);
+                        break;
+                }
+            }
+            return sb.ToString();
         }
 
         /// <summary>JSON에서 특정 필드 값 꺼내기 (간단 파서)</summary>

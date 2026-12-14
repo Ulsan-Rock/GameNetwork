@@ -11,14 +11,38 @@ namespace AnimalFighter
     {
         private static Font _defaultFont;
 
+        /// <summary>
+        /// 한글이 확실히 나오는 OS 폰트를 먼저 씁니다
+        ///   Unity 내장 폰트(LegacyRuntime = Arial)에는 한글이 없어서, 한글은 OS 폰트로 "대신" 그려집니다.
+        ///   그 대신 그리기가 안 되는 환경이 있어서(글자가 통째로 안 보임) 처음부터 한글 폰트를 고릅니다.
+        ///   Windows 에는 "맑은 고딕"이 기본으로 깔려 있습니다.
+        /// </summary>
+        private static readonly string[] KoreanFonts =
+            { "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "NanumGothic", "나눔고딕", "Noto Sans CJK KR", "Noto Sans KR" };
+
         public static Font DefaultFont
         {
             get
             {
                 if (_defaultFont == null)
                 {
-                    // Unity 6 내장 폰트
-                    _defaultFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                    // 1. 이 PC 에 있는 한글 폰트
+                    try
+                    {
+                        var installed = new System.Collections.Generic.HashSet<string>(Font.GetOSInstalledFontNames());
+                        var use = new System.Collections.Generic.List<string>();
+                        foreach (string f in KoreanFonts) if (installed.Contains(f)) use.Add(f);
+                        if (use.Count > 0)
+                        {
+                            use.Add("Arial");
+                            _defaultFont = Font.CreateDynamicFontFromOSFont(use.ToArray(), 16);
+                        }
+                    }
+                    catch { _defaultFont = null; }
+
+                    // 2. Unity 6 내장 폰트
+                    if (_defaultFont == null)
+                        _defaultFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
                     // 구버전 대응
                     if (_defaultFont == null)
@@ -27,6 +51,8 @@ namespace AnimalFighter
                     // 그래도 없으면 OS 폰트
                     if (_defaultFont == null)
                         _defaultFont = Font.CreateDynamicFontFromOSFont("Arial", 16);
+
+                    Debug.Log($"[UI] 폰트 : {(_defaultFont != null ? string.Join(", ", _defaultFont.fontNames ?? new string[0]) : "없음")}");
                 }
                 return _defaultFont;
             }
@@ -72,6 +98,7 @@ namespace AnimalFighter
             Text text = go.AddComponent<Text>();
             text.text      = content;
             text.font      = DefaultFont;
+            text.raycastTarget = false;     // 글자는 클릭 대상이 아님 — 마우스를 움직일 때마다 검사할 대상을 줄임 (버튼은 배경이 받음)
             text.fontSize  = fontSize;
             text.color     = color;
             text.alignment = alignment;
