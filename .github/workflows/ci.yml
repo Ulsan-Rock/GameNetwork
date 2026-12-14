@@ -1,0 +1,97 @@
+# ═══════════════════════════════════════════════════════════════
+#  애니멀 파이터 — 자동 확인
+#
+#  1. integration (Ubuntu)
+#     진짜 MySQL · Redis · MongoDB 를 켜고 schema.sql → 서버 → 봇 3마리 2판 → 치트 클라이언트
+#     판 결과가 MySQL 에 저장 · Redis 랭킹 · Mongo 판 로그까지 되는지, 치트가 전부 막히는지 확인
+#  2. package (Windows)
+#     솔루션 빌드 + tools/make_submission.ps1 실행 → 제출용 압축 파일을 결과물(artifact)로 올림
+#
+#  Actions 탭에서 "Run workflow" 로 언제든 다시 돌릴 수 있습니다.
+# ═══════════════════════════════════════════════════════════════
+name: ci
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: MySQL 켜기 + schema.sql
+        run: |
+          sudo systemctl start mysql.service
+          mysql -uroot -proot < sql/schema.sql
+          mysql -uroot -proot -e "SELECT code, max_hp, damage FROM animal_fighter.characters"
+
+      - name: 빌드
+        run: dotnet build AnimalFighter.sln -c Release
+
+      - name: 서버 + 봇 3마리 2판
+        run: |
+          cd AnimalFighterServer
+          nohup dotnet run -c Release --no-build -- --round 20 > ../server.log 2>&1 < /dev/null &
+          cd ..
+          sleep 8
+          timeout 150 dotnet run --project BotClient -c Release --no-build -- 3 --rounds 2 > bot.log 2>&1 || true
+          sleep 3
+
+      - name: 치트 클라이언트 (전부 막혀야 함)
+        run: |
+          timeout 150 dotnet run --project CheatClient -c Release --no-build -- 127.0.0.1 --all > cheat.log 2>&1 || true
+          cat cheat.log
+
+      - name: 결과 확인
+        run: |
+          pkill -f AnimalFighterServer || true
+          cat server.log
+          grep -q "\[DB\] 연결 성공"    server.log
+          grep -q "\[Redis\] 연결 성공" server.log
+          grep -q "\[Mongo\] 연결 성공" server.log
+          grep -q "판 끝"               server.log
+          grep -q "\[저장\] .*matches.id" server.log
+          grep -q "\[랭킹\] .*(Redis)"   server.log
+          grep -q "\[로그\] .*MongoDB (사건" server.log
+          mysql -uroot -proot -e "SELECT COUNT(*) AS matches FROM animal_fighter.matches; SELECT nickname, total_points FROM animal_fighter.players ORDER BY total_points DESC LIMIT 5"
+          grep -q "차단 : 발사 쿨타임" cheat.log
+          ! grep -q "뚫림" cheat.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-logs
+          path: |
+            server.log
+            bot.log
+            cheat.log
+
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: 솔루션 빌드
+        run: dotnet build AnimalFighter.sln -c Release
+      - name: 제출 압축 파일 만들기 (학번 · 이름 자리는 예시)
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File tools\make_submission.ps1 -StudentId 20260000 -Name student
+      - uses: actions/upload-artifact@v4
+        with:
+          name: submission-example
+          path: submit/*.zip
