@@ -8,7 +8,8 @@
 #    1. 소스 복사 (bin · obj · Library 등 빌드 찌꺼기 빼고)
 #    2. dbsettings.json 넣기 (GitHub 에는 없는 파일)
 #    3. 서버 · 봇 · 치트 클라이언트 실행 파일 만들기 (dotnet publish → Run\)
-#    4. Unity 로 빌드해 둔 클라이언트 복사 (AnimalFighterClient\Build → Run\Client)
+#    4. 클라이언트 실행 파일 복사 (AnimalFighterClient\Build → Run\Client)
+#       Build 폴더가 없으면 GitHub 릴리스에서 받아 옵니다 (Unity 가 없는 PC 용)
 #    5. submit\학번_이름_AnimalFighter.zip 으로 압축
 # ═══════════════════════════════════════════════════════════════
 param(
@@ -38,12 +39,25 @@ dotnet publish (Join-Path $root "BotClient\BotClient.csproj")                   
 dotnet publish (Join-Path $root "CheatClient\CheatClient.csproj")                 -c Release -o (Join-Path $dest "Run\CheatClient") --nologo -v q
 Copy-Item $settings (Join-Path $dest "Run\Server\dbsettings.json") -Force
 
-Write-Host "[4/5] Unity 클라이언트 실행 파일"
+Write-Host "[4/5] 클라이언트 실행 파일"
 $build = Join-Path $root "AnimalFighterClient\Build"
+if (-not (Test-Path (Join-Path $build "AnimalFighter.exe"))) {
+    # Unity 에서 직접 빌드한 것이 없으면 GitHub 릴리스의 실행 파일을 받음
+    $clientUrl = "https://github.com/Ulsan-Rock/GameNetwork/releases/download/client-v1/AnimalFighter-Client-win64.zip"
+    $tmpZip    = Join-Path $env:TEMP "AnimalFighter-Client-win64.zip"
+    Write-Host "      Build 폴더가 없어서 내려받습니다 : $clientUrl"
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -Uri $clientUrl -OutFile $tmpZip -UseBasicParsing
+    Expand-Archive -Path $tmpZip -DestinationPath $build -Force
+}
 if (Test-Path (Join-Path $build "AnimalFighter.exe")) {
     Copy-Item -Recurse $build (Join-Path $dest "Run\Client")
 } else {
-    Write-Warning "AnimalFighterClient\Build\AnimalFighter.exe 가 없습니다. Unity 에서 먼저 빌드하세요 (README '클라이언트 빌드')."
+    Write-Warning "AnimalFighterClient\Build\AnimalFighter.exe 가 없습니다 (README '클라이언트 빌드')."
+}
+
+if (-not (Test-Path (Join-Path $dest "prompts.md"))) {
+    Write-Warning "prompts.md 가 없습니다 — AI 를 썼다면 저장소 맨 위 폴더에 prompts.md 를 두고 다시 실행하세요 (공지 필수 제출물)."
 }
 
 Write-Host "[5/5] 압축"

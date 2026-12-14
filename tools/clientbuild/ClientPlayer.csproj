@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Unity 에디터 없이 클라이언트 스크립트(Assets/Scripts)를 Assembly-CSharp.dll 로 컴파일
+      dotnet build tools/clientbuild/ClientPlayer.csproj -c Release -p:UnityManaged=<플레이어>_Data/Managed
+    UnityManaged : 같은 버전(6000.0.23f1) Unity Windows 플레이어 빌드의 Managed 폴더
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>Assembly-CSharp</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>CS0414;CS0649</NoWarn>
+    <OutputPath>bin/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../AnimalFighterClient/Assets/Scripts/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="$(UnityManaged)/UnityEngine.CoreModule.dll" />
+    <Reference Include="$(UnityManaged)/UnityEngine.IMGUIModule.dll" />
+    <Reference Include="$(UnityManaged)/UnityEngine.InputLegacyModule.dll" />
+    <Reference Include="$(UnityManaged)/UnityEngine.UI.dll" />
+    <Reference Include="$(UnityManaged)/UnityEngine.UIModule.dll" />
+    <Reference Include="$(UnityManaged)/UnityEngine.TextRenderingModule.dll" />
+    <Reference Include="$(UnityManaged)/UnityEngine.JSONSerializeModule.dll" />
+    <Reference Include="$(UnityManaged)/UnityEngine.Physics2DModule.dll" />
+    <Reference Include="$(UnityManaged)/UnityEngine.SharedInternalsModule.dll" />
+    <Reference Include="$(UnityManaged)/UnityEngine.UIElementsModule.dll" />
+    <Reference Include="$(UnityManaged)/UnityEngine.ImageConversionModule.dll" />
+  </ItemGroup>
+</Project>

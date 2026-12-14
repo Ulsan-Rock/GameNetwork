@@ -625,12 +625,14 @@ def crack():
 
 
 def storm():
-    img = Image.new("RGBA", (16, 16), (200, 30, 50, 70))
+    # 자기장 칸 — 풀밭 · 돌 · 흙 어디에 깔려도 "위험" 으로 보이게 진한 자주빛 빨강 + 빗금
+    #   (처음엔 옅은 빨강이었는데 풀밭 위에서 흙색처럼 보여서 진하게)
+    img = Image.new("RGBA", (16, 16), (150, 20, 90, 150))
     for i in range(-16, 16, 4):                         # 빗금
         for t in range(16):
             x, y = i + t, t
             if 0 <= x < 16:
-                img.putpixel((x, y), (255, 70, 90, 120))
+                img.putpixel((x, y), (255, 60, 120, 200))
     return img
 
 

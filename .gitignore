@@ -442,3 +442,6 @@ dbsettings.json
 # 제출 파일 만들 때 생기는 폴더
 submit/
 Run/
+
+# AI 프롬프트 기록 — 제출 압축 파일에만 넣음 (make_submission.ps1 이 같이 담음)
+prompts.md
