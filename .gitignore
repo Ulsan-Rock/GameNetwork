@@ -445,3 +445,6 @@ Run/
 
 # AI 프롬프트 기록 — 제출 압축 파일에만 넣음 (make_submission.ps1 이 같이 담음)
 prompts.md
+
+# 따로 받는 클라이언트 실행 파일 압축 (make_submission.ps1 이 Build 폴더에 풂)
+AnimalFighter-Client-win64.zip

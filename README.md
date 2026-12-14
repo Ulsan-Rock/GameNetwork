@@ -505,7 +505,7 @@ Unity 가 없는 PC 에서도 클라이언트 실행 파일을 만들 수 있게
 python tools/clientbuild/build_client.py <같은 버전 Unity 플레이어 빌드 폴더> AnimalFighterClient/Build
 ```
 
-- 만든 실행 파일은 GitHub 릴리스(`client-v1`)에 올려 두었고, `make_submission.ps1` 은 `Build` 폴더가 없으면 여기서 받아 옵니다.
+- 만든 실행 파일은 `AnimalFighter-Client-win64.zip` 으로 따로 받습니다 (용량이 커서 저장소에는 넣지 않음). `make_submission.ps1` 은 `Build` 폴더가 없으면 이 압축 파일을 저장소 맨 위 폴더 · 다운로드 폴더에서 찾아 풀어 넣습니다.
 - 이 실행 파일을 실제 Unity 플레이어로 돌려(Windows 호환 계층) 로그인 → 캐릭터 선택 → 판 진행 → 결과까지 확인했고, 아래 화면이 그때 찍은 것입니다.
 - Unity 에디터로 정식 빌드(위 3번)를 하면 그것을 쓰면 됩니다.
 
@@ -516,7 +516,7 @@ powershell -ExecutionPolicy Bypass -File tools\make_submission.ps1 -StudentId �
 ```
 
 `submit\학번_이름_AnimalFighter.zip` 이 만들어집니다 — 소스 전체 + `dbsettings.json` + `prompts.md` + `Run\` (서버 · 봇 · 치트 클라이언트 실행 파일 + 클라이언트 실행 파일).
-`AnimalFighterClient\Build` 가 없으면 GitHub 릴리스의 클라이언트를 받아서 넣습니다. `prompts.md` 는 저장소 맨 위 폴더에 두면 같이 들어갑니다 (GitHub 에는 올리지 않음).
+`AnimalFighterClient\Build` 가 없으면 `AnimalFighter-Client-win64.zip`(저장소 맨 위 폴더 · 다운로드 폴더)을 풀어 넣습니다. `prompts.md` 는 저장소 맨 위 폴더에 두면 같이 들어갑니다 (GitHub 에는 올리지 않음).
 
 ---
 
