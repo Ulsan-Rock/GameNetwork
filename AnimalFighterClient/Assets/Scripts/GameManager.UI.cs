@@ -60,7 +60,9 @@ namespace AnimalFighter
         private class PickCard
         {
             public Image Frame, Inner;
-            public Text  Name, PickedBy;
+            public Text  Name, PickedBy, Skill;
+            public readonly Image[] Bars   = new Image[3];
+            public readonly Text[]  Values = new Text[3];
         }
         private readonly PickCard[] _pickCards = new PickCard[4];
 
@@ -317,6 +319,7 @@ namespace AnimalFighter
 
             for (int i = 0; i < 4; i++)
                 _pickCards[i] = BuildPickCard(t, i, new Vector2(24 + i * 258, -82));
+            RefreshCardStats();
 
             Image players = Pnl(t, "Players", DarkColor, TL, TL, new Vector2(24, -396), new Vector2(612, 196));
             _lobbyHeader = Txt(players.transform, "Header", "대기실", 15, Color.white, TL, TL, new Vector2(12, -8), new Vector2(588, 22),
@@ -368,21 +371,12 @@ namespace AnimalFighter
             Txt(t, "Role", GameConfig.CharRoles[i], 13, GameConfig.CharColors[i], TC, TC, new Vector2(0, -140), new Vector2(220, 18),
                 TextAnchor.MiddleCenter);
 
-            float maxHp = 0, maxSpd = 0, maxDps = 0;
-            for (int k = 0; k < 4; k++)
-            {
-                maxHp  = Mathf.Max(maxHp,  GameConfig.Toughness(k));
-                maxSpd = Mathf.Max(maxSpd, GameConfig.CellsPerSec(k));
-                maxDps = Mathf.Max(maxDps, GameConfig.Dps(k));
-            }
-            string hpText = GameConfig.CharReduce[i] > 0 ? $"{GameConfig.CharHp[i]} -{GameConfig.CharReduce[i]}%" : $"{GameConfig.CharHp[i]}";
-            StatBar(t, "체력", GameConfig.Toughness(i) / maxHp, hpText, -164, new Color(0.35f, 0.85f, 0.45f));
-            StatBar(t, "속도", GameConfig.CellsPerSec(i) / maxSpd, $"{GameConfig.CellsPerSec(i):0.#}칸/s", -184, new Color(0.45f, 0.75f, 1f));
-            StatBar(t, "공격", GameConfig.Dps(i) / maxDps, $"{GameConfig.Dps(i):0}/s", -204, new Color(1f, 0.55f, 0.4f));
+            (c.Bars[0], c.Values[0]) = StatBar(t, "체력", -164, new Color(0.35f, 0.85f, 0.45f));
+            (c.Bars[1], c.Values[1]) = StatBar(t, "속도", -184, new Color(0.45f, 0.75f, 1f));
+            (c.Bars[2], c.Values[2]) = StatBar(t, "공격", -204, new Color(1f, 0.55f, 0.4f));
 
             Image skill = Pnl(t, "Skill", new Color(0, 0, 0, 0.35f), TL, TL, new Vector2(8, -228), new Vector2(224, 58));
-            float cd = GameConfig.SkillTicks[i] * GameConfig.TICK;
-            Txt(skill.transform, "Name", $"Shift  {GameConfig.SkillNames[i]}  <color=#8a93a8>· {cd:0}초</color>", 13,
+            c.Skill = Txt(skill.transform, "Name", "", 13,
                 new Color(0.75f, 0.85f, 1f), TL, TL, new Vector2(8, -4), new Vector2(210, 18), TextAnchor.MiddleLeft, FontStyle.Bold);
             Text desc = Txt(skill.transform, "Desc", GameConfig.SkillDesc[i], 12, new Color(0.82f, 0.86f, 0.95f), TL, TL,
                 new Vector2(8, -24), new Vector2(210, 32), TextAnchor.UpperLeft);
@@ -396,13 +390,40 @@ namespace AnimalFighter
             return c;
         }
 
-        private static void StatBar(Transform t, string label, float ratio, string value, float y, Color color)
+        private static (Image fill, Text value) StatBar(Transform t, string label, float y, Color color)
         {
             Txt(t, label, label, 12, Gray, TL, TL, new Vector2(12, y), new Vector2(36, 16));
             Image fill = UIBuilder.CreateBar(t, label + "Bar", new Color(0, 0, 0, 0.5f), color, TL, TL, TL,
                 new Vector2(50, y - 4), new Vector2(110, 8));
-            UIBuilder.SetBar(fill, ratio);
-            Txt(t, label + "Value", value, 12, Color.white, TL, TL, new Vector2(164, y), new Vector2(70, 16), TextAnchor.MiddleRight);
+            Text value = Txt(t, label + "Value", "", 12, Color.white, TL, TL, new Vector2(164, y), new Vector2(70, 16), TextAnchor.MiddleRight);
+            return (fill, value);
+        }
+
+        private void RefreshCardStats()
+        {
+            float maxHp = 0, maxSpd = 0, maxDps = 0;
+            for (int k = 0; k < 4; k++)
+            {
+                maxHp  = Mathf.Max(maxHp,  GameConfig.Toughness(k));
+                maxSpd = Mathf.Max(maxSpd, GameConfig.CellsPerSec(k));
+                maxDps = Mathf.Max(maxDps, GameConfig.Dps(k));
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                PickCard c = _pickCards[i];
+                if (c == null) continue;
+
+                UIBuilder.SetBar(c.Bars[0], GameConfig.Toughness(i) / maxHp);
+                UIBuilder.SetBar(c.Bars[1], GameConfig.CellsPerSec(i) / maxSpd);
+                UIBuilder.SetBar(c.Bars[2], GameConfig.Dps(i) / maxDps);
+                c.Values[0].text = GameConfig.CharReduce[i] > 0 ? $"{GameConfig.CharHp[i]} -{GameConfig.CharReduce[i]}%" : $"{GameConfig.CharHp[i]}";
+                c.Values[1].text = $"{GameConfig.CellsPerSec(i):0.#}칸/s";
+                c.Values[2].text = $"{GameConfig.Dps(i):0}/s";
+
+                float cd = GameConfig.SkillTicks[i] * GameConfig.TICK;
+                c.Skill.text = $"Shift  {GameConfig.SkillNames[i]}  <color=#8a93a8>· {cd:0}초</color>";
+            }
         }
 
         private void BuildResultPanel(Transform root)

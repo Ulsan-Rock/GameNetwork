@@ -44,10 +44,6 @@ namespace AnimalFighterServer
                 await EnsureIndexesAsync();
                 return true;
             }
-            catch (NotImplementedException)
-            {
-                throw;
-            }
             catch (Exception ex)
             {
                 Console.ForegroundColor = ConsoleColor.Yellow;

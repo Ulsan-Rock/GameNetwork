@@ -59,7 +59,7 @@ namespace AnimalFighter
 
         public bool IsRunning => _isRunning;
 
-        public void Start(int playerId, int token)
+        public void Start(int playerId, int token, IPAddress server)
         {
             _playerId = playerId;
             _token    = token;
@@ -70,7 +70,8 @@ namespace AnimalFighter
                 _socket.Bind(new IPEndPoint(IPAddress.Any, 0));
                 IgnoreServerDownError();
 
-                _serverEndPoint = new IPEndPoint(IPAddress.Parse(GameConfig.ServerIp), GameConfig.UDP_PORT);
+                if (server == null || server.AddressFamily != AddressFamily.InterNetwork) server = ResolveIPv4(GameConfig.ServerIp);
+                _serverEndPoint = new IPEndPoint(server, GameConfig.UDP_PORT);
                 _isRunning = true;
 
                 _ = Task.Run(ReceiveLoopAsync);
@@ -83,6 +84,14 @@ namespace AnimalFighter
                 Debug.LogWarning($"[UDP] 시작 실패 : {ex.Message}");
                 _isRunning = false;
             }
+        }
+
+        private static IPAddress ResolveIPv4(string host)
+        {
+            if (IPAddress.TryParse(host, out IPAddress ip)) return ip;
+            foreach (IPAddress a in Dns.GetHostAddresses(host))
+                if (a.AddressFamily == AddressFamily.InterNetwork) return a;
+            throw new SocketException((int)SocketError.HostNotFound);
         }
 
         private void IgnoreServerDownError()
@@ -162,14 +171,16 @@ namespace AnimalFighter
                     else if (msg.StartsWith("BULLETS")) _bulletQueue.Enqueue(msg);
                     else if (msg.StartsWith("ITEMS"))   _itemQueue.Enqueue(msg);
                 }
-                catch (SocketException se) when (se.SocketErrorCode == SocketError.ConnectionReset)
+                catch (SocketException se) when (se.SocketErrorCode == SocketError.ConnectionReset ||
+                                                 se.SocketErrorCode == SocketError.MessageSize)
                 {
                     continue;
                 }
                 catch (Exception ex)
                 {
-                    if (_isRunning) Debug.LogWarning($"[UDP] 수신 중단 : {ex.Message}");
-                    break;
+                    if (!_isRunning) break;
+                    Debug.LogWarning($"[UDP] 수신 오류 : {ex.Message}");
+                    await Task.Delay(100).ConfigureAwait(false);
                 }
             }
         }

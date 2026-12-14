@@ -8,17 +8,6 @@ namespace AnimalFighterServer
 {
     public static class PacketHelper
     {
-        public static async Task SendAsync(Socket socket, object packet)
-        {
-            string json = JsonConvert.SerializeObject(packet);
-            await SendAsync(socket, json);
-        }
-
-        public static async Task SendAsync(Socket socket, string json)
-        {
-            await SendFrameAsync(socket, Frame(json));
-        }
-
         public static byte[] Frame(object packet) => Frame(JsonConvert.SerializeObject(packet));
 
         public static byte[] Frame(string json)
@@ -35,7 +24,13 @@ namespace AnimalFighterServer
 
         public static async Task SendFrameAsync(Socket socket, byte[] frame)
         {
-            await socket.SendAsync(frame, SocketFlags.None);
+            int sent = 0;
+            while (sent < frame.Length)
+            {
+                int n = await socket.SendAsync(new ArraySegment<byte>(frame, sent, frame.Length - sent), SocketFlags.None);
+                if (n <= 0) throw new SocketException((int)SocketError.ConnectionReset);
+                sent += n;
+            }
         }
 
         public static async Task<string?> ReceiveAsync(Socket socket)

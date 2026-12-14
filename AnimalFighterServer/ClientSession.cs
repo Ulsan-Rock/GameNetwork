@@ -99,6 +99,11 @@ namespace AnimalFighterServer
                     await HandlePacketAsync(json);
                 }
             }
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionReset ||
+                                             ex.SocketErrorCode == SocketError.ConnectionAborted ||
+                                             ex.SocketErrorCode == SocketError.OperationAborted)
+            {
+            }
             catch (Exception ex)
             {
                 Console.WriteLine($"[에러] ID:{PlayerId}  {ex.Message}");
@@ -196,9 +201,9 @@ namespace AnimalFighterServer
                         ? $"{Nickname}님, 처음 오셨네요! 환영합니다."
                         : $"{Nickname}님, 다시 오셨네요! 통산 {player.GamesPlayed}판 {player.Wins}승 · {player.TotalKills}킬 · 누적 {player.TotalPoints}점";
 
-                    greeting += await RankTextAsync(Nickname);
-
-                    greeting += await LastMatchTextAsync(Nickname);
+                    Task<string> rankText = RankTextAsync(Nickname);
+                    Task<string> lastText = LastMatchTextAsync(Nickname);
+                    greeting += await rankText + await lastText;
                 }
                 catch (Exception ex)
                 {
@@ -222,14 +227,16 @@ namespace AnimalFighterServer
                 UdpToken    = UdpToken,
                 Character   = Character,
                 TotalPoints = TotalPoints,
+                Stats       = GameRules.StatsText(),
             });
+            if (!_isConnected) return;
 
             X = PrevX = Random.Shared.Next(4, GameRules.MAP_W - 4);
             Y = PrevY = Random.Shared.Next(3, GameRules.MAP_H - 3);
 
             LoggedIn = true;
 
-            await GameServer.Instance.Loop.SendCurrentStateAsync(this);
+            GameServer.Instance.Loop.QueueJoin(this);
 
             GameServer.Instance.Broadcast(new NoticePacket
             {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -83,10 +84,6 @@ namespace AnimalFighterServer
                 await MatchLogRepository.InsertAsync(log);
                 Console.WriteLine($"[로그] {m.RoundNo}판 → MongoDB (사건 {log.Events.Count}개 · _id {log.Id})");
             }
-            catch (NotImplementedException ex)
-            {
-                Console.WriteLine($"[로그] {ex.Message} 가 비어 있습니다 — 판 로그를 남기지 않았습니다.");
-            }
             catch (MongoDB.Driver.MongoWriteException ex) when (ex.WriteError.Category == MongoDB.Driver.ServerErrorCategory.DuplicateKey)
             {
                 Console.WriteLine($"[로그] {m.RoundNo}판 로그는 이미 있습니다 (match_id {matchId} · 11000)");
@@ -107,28 +104,34 @@ namespace AnimalFighterServer
                 long total = 0;
                 bool fromRedis = RedisCache.IsAvailable;
 
+                var ranks = new int?[m.Entries.Count];
+
                 if (fromRedis)
                 {
-                    foreach (MatchEntry e in m.Entries)
-                        await RankingCache.SetPointsAsync(e.Nickname, e.TotalPointsAfter);
+                    await Task.WhenAll(m.Entries.ConvertAll(e => RankingCache.SetPointsAsync(e.Nickname, e.TotalPointsAfter)));
 
-                    var top = await RankingCache.TopAsync(5);
-                    total   = await RankingCache.CountAsync();
-                    topText = string.Join("|", top.ConvertAll(t => $"{t.Rank},{t.Nickname},{t.Score}"));
+                    var topTask   = RankingCache.TopAsync(5);
+                    var totalTask = RankingCache.CountAsync();
+                    var rankTasks = m.Entries.ConvertAll(e => RankingCache.RankOfAsync(e.Nickname));
+                    await Task.WhenAll(Task.WhenAll(rankTasks), topTask, totalTask);
 
-                    long today = await StatsCache.CountMatchAsync();
-                    Console.WriteLine($"[통계] 오늘 {today}번째 판 (Redis af:stats:matches)");
+                    total   = totalTask.Result;
+                    topText = string.Join("|", topTask.Result.ConvertAll(t => $"{t.Rank},{t.Nickname},{t.Score}"));
+                    for (int i = 0; i < ranks.Length; i++) ranks[i] = rankTasks[i].Result;
                 }
                 else if (Db.IsAvailable)
                 {
                     var top = await RankingRepository.TopAsync(5);
-                    topText = string.Join("|", top.ConvertAll(t => $"{top.IndexOf(t) + 1},{t.Nickname},{t.TotalPoints}"));
+                    var rows = new List<string>();
+                    for (int i = 0; i < top.Count; i++) rows.Add($"{i + 1},{top[i].Nickname},{top[i].TotalPoints}");
+                    topText = string.Join("|", rows);
                 }
 
                 var log = new System.Text.StringBuilder();
-                foreach (MatchEntry e in m.Entries)
+                for (int i = 0; i < m.Entries.Count; i++)
                 {
-                    int? rank = fromRedis ? await RankingCache.RankOfAsync(e.Nickname) : null;
+                    MatchEntry e = m.Entries[i];
+                    int? rank = ranks[i];
 
                     if (log.Length > 0) log.Append(" · ");
                     log.Append($"{e.Nickname} {(rank?.ToString() ?? "-")}위({e.TotalPointsAfter}점)");

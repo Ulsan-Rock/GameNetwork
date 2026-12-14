@@ -263,7 +263,7 @@ DB 가 하나도 안 켜져 있어도 서버는 뜨고 게임은 됩니다. 저�
 | 2 | **UDP 위치 동기화 · 보간 · 오래된 패킷 버리기** (5주차) | 이동 · 총알 · 아이템 위치를 초당 30번 | `UdpServer.cs` (받아서 큐에만) · `GameLoop.cs` `BroadcastAsync` (STATE · BULLETS · ITEMS + 틱 번호, 바뀐 것만 보내기) · 클라 `UdpNetworkClient.cs` (백그라운드 수신 · 틱이 가장 큰 것만 · 늦게 온 패킷 버림) · `GameManager.View.cs` `UpdateView` (보간) | 상대 캐릭터 · 총알이 부드럽게 움직임 · 서버 창 `UDP 보냄 / 아낌` · 내 정보 칸 `늦은 패킷 N` |
 | 3 | **서버 권위 · 틱 루프 · 치팅 방어 · 클라 예측** (6주차) | 이동 · 발사 · 피격 · 아이템 · 맵 기믹 · 순위를 전부 서버가 판정 | `GameLoop.cs` (고정 33ms 틱, 입력 검사 4종, 걸음 쿨타임, 입력 버퍼) · `GameLoop.Combat.cs` (발사 쿨타임 · 총알 · 피격 · 탈락) · `GameLoop.Map.cs` (기믹) · `Game/Cheat.cs` · 클라 `GameManager.cs` (`StepGrid` 예측 · `ReconcileLocal` 보정) | `run_cheat.bat --all` → 전부 "차단", 서버 창에 보라색 `[차단]` |
 | 4 | **MySQL 설계 · C# 연동 · 트랜잭션 · 저장 큐** (7 · 8주차) | 계정 · 캐릭터 스탯(원본) · 판 결과 · 누적 포인트 | `sql/schema.sql` (테이블 6개 · FK · CHECK · 인덱스 · 최소 권한 계정) · `Db/PlayerRepository.cs` (@파라미터 · 1062) · `Db/MatchRepository.cs` (트랜잭션 · ROLLBACK) · `Db/CharacterRepository.cs` · `Db/SaveQueue.cs` (Channel 저장 큐 · 재시도) | 판이 끝나면 서버 창 `[저장] N판 → matches.id ..` · Workbench 에서 `match_results` |
-| 5 | **Redis — 랭킹 (Sorted Set) · 캐시** (9주차) | 누적 포인트 랭킹 TOP 5 · 내 순위 (결과 화면 · 로그인 인사) · 오늘 판 수 | `Cache/RankingCache.cs` (ZADD · ZREVRANGE · ZREVRANK · MySQL 로 다시 채우기) · `Cache/StatsCache.cs` (INCR · EXPIRE) · `Cache/RedisCache.cs` (연결 하나를 공유 · 재연결) | 결과 화면 오른쪽 "전체 랭킹" · 서버 창 `rank` |
+| 5 | **Redis — 랭킹 (Sorted Set) · 캐시** (9주차) | 누적 포인트 랭킹 TOP 5 · 내 순위 (결과 화면 · 로그인 인사) | `Cache/RankingCache.cs` (ZADD · ZREVRANGE · ZREVRANK · MySQL 로 다시 채우기 → `RENAME`) · `Db/SaveQueue.cs` `UpdateRankingAsync` (명령을 한꺼번에 보내기) · `Cache/RedisCache.cs` (연결 하나를 공유 · 재연결) | 결과 화면 오른쪽 "전체 랭킹" · 서버 창 `rank` |
 | 6 | **MongoDB — 판 로그 · 문서 저장** (10주차) | 판 하나 = 문서 하나 (참가자 임베드 + 사건 배열), 다시 보기 | `Mongo/MatchLog.cs` (문서 모양 · BsonIgnoreIfNull) · `Mongo/MatchLogRepository.cs` (InsertOne · 배열 안 찾기 · 정렬/제한) · `Mongo/MongoStore.cs` (ping · 인덱스) · `Db/SaveQueue.cs` `SaveLogAsync` | 서버 창 `log 닉네임` · `replay 판번호` · Compass 에서 `animal_fighter.match_logs` · 로그인 인사 "지난 판 N위" |
 
 **DB 가 죽어도 게임은 계속** (8~10주차 공통) — MySQL · Redis · MongoDB 중 무엇이 꺼져도 서버는 뜨고 판은 진행됩니다. 저장은 저장 큐가 재시도하고, Redis 가 없으면 랭킹을 MySQL 에서 읽습니다.
@@ -286,7 +286,7 @@ AnimalFighter.sln
 │  ├─ Game/GameRules.cs        모든 수치 · 캐릭터 기본값 · 아이템 · 맵
 │  ├─ Game/Cheat.cs            치팅 차단 기록
 │  ├─ Db/                      MySQL (연결 · 플레이어 · 판 결과 · 캐릭터 · 랭킹 · 저장 큐)
-│  ├─ Cache/                   Redis (연결 · 랭킹 · 오늘 판 수)
+│  ├─ Cache/                   Redis (연결 · 랭킹)
 │  ├─ Mongo/                   MongoDB (연결 · 판 로그 문서 · 저장소)
 │  └─ dbsettings.sample.json   DB 접속 설정 예시
 ├─ AnimalFighterClient/        Unity 6 클라이언트 (도트 그래픽)
@@ -331,7 +331,7 @@ AnimalFighter.sln
 | 2 | C→S | CHAT | 메시지 |
 | 3 | C→S | SELECT | 캐릭터 0~3 |
 | 4 | C→S | READY | 1 준비 · 0 취소 |
-| 11 | S→C | WELCOME | 접속 번호 · **UDP 토큰** · 인사말(MySQL 통산 + Redis 순위 + MongoDB 지난 판) |
+| 11 | S→C | WELCOME | 접속 번호 · **UDP 토큰** · 캐릭터 스탯(MySQL `characters`) · 인사말(MySQL 통산 + Redis 순위 + MongoDB 지난 판) |
 | 12 | S→C | CHAT_ECHO | 채팅 · 서버 알림 |
 | 20 / 21 | S→C | PLAYER_IN / OUT | 입장 · 퇴장 · 로그인 거부 |
 | 22 | S→C | LOBBY | 대기실 명단(캐릭터 · 준비) · 카운트다운 · 자동 시작 · 다음 맵 |
@@ -430,6 +430,26 @@ Unity 플레이어에서 클라이언트를 실제로 돌려(아래 8장) 화면
 | 서버 주소가 틀리면 20초 넘게 멈춤 | TCP 접속 제한 시간 없음 | 3초 제한 · Nagle 끔(NoDelay) · JSON 이스케이프 보강 | 3주차 |
 | 창 두 개를 띄우면 CPU 를 많이 씀 | 뒤에 있는 창도 60프레임 | 포커스가 없으면 30프레임 · 글자 클릭 검사(raycast) 끔 | 클라이언트 효율 |
 
+### 2차 검수 — 서버 · 클라이언트 · Unity 프로젝트 전체
+
+| 문제 / 개선 | 원인 | 고친 방법 | 관련 수업 |
+|---|---|---|---|
+| **Unity 에디터로 프로젝트를 열면 컴파일 오류** | 도트 그림을 파일에서 읽는 `Texture2D.LoadImage` 는 Image Conversion 모듈인데 `Packages/manifest.json` 에 없음 | `com.unity.modules.imageconversion` 추가 | — |
+| 판 도중에 들어온 사람에게 "판 시작" 이 "판 끝" 보다 늦게 갈 수 있음 | 접속 처리(TCP 쓰레드)가 게임 상태를 직접 읽고 보냄 | 접속한 사람을 큐에 넣고 다음 틱에 틱 쓰레드가 보냄 — 게임 상태는 틱 쓰레드에서만 읽고 바꿈 | 3주차 (큐) · 6주차 |
+| DB 에서 캐릭터 값을 바꾸면 내 캐릭터가 자꾸 뒤로 튐 | 서버는 DB 값, 클라이언트는 코드에 적힌 값으로 걸음 · 발사 시간을 계산 | WELCOME 에 캐릭터 스탯을 실어 보내고 클라이언트 · 봇이 그 값으로 예측 · 선택 화면 표시 | 6주차 (예측) · 7 · 8주차 |
+| 피격 · 점수 알림(TCP)이 몰리면 늦게 감 | 서버 쪽 소켓은 Nagle 이 켜져 있음 (작은 패킷을 모아서 보냄) | 서버가 받은 소켓에도 `NoDelay` | 3주차 |
+| 보낸 바이트 수를 확인하지 않음 | `SendAsync` 가 한 번에 다 보낸다고 가정 | 다 보낼 때까지 이어서 보냄 | 3주차 |
+| 접속을 받다가 오류가 한 번 나면 서버가 더 이상 접속을 안 받음 | `AcceptAsync` 예외가 루프를 빠져나감 | 그 접속만 버리고 계속 받음 | 4주차 |
+| `-ip` 에 이름(예 : localhost)을 주면 TCP 는 되는데 이동이 안 됨 | UDP 주소를 IP 숫자로만 읽음 | TCP 로 실제 연결된 서버 주소를 UDP 에 그대로 씀 | 5주차 |
+| UDP 수신 중 오류 한 번에 화면이 멈춤 | 예외가 나면 수신 루프를 끝냄 | 그 패킷만 버리고 계속 받음 | 5주차 |
+| 로그인 인사를 만들 때 Redis 순위 → Mongo 지난 판을 차례로 기다림 | 서로 상관없는 조회를 순서대로 | 둘을 동시에 보내고 함께 기다림 | 4주차 (async) |
+| 판이 끝날 때 랭킹 갱신이 사람 수만큼 Redis 왕복 | `ZADD` · `ZREVRANK` 를 하나씩 기다림 | 한꺼번에 보내고 한 번에 기다림 | 9주차 |
+| 랭킹을 다시 채우는 동안 순위가 비어 보임 | 키를 지우고 나서 채움 | 임시 키에 채운 뒤 `RENAME` | 9주차 |
+| 게임에서 쓰지 않는 Redis 카운터 (오늘 판 수) | 서버 창 명령에만 보이는 값을 위해 판마다 Redis 를 한 번 더 부름 | 뺌 | — |
+| 실습 뼈대에서 남은 코드 | 빈 메서드 · 쓰이지 않는 예외 처리 · 안 쓰는 함수 | 지움 · 코드 주석 정리 | — |
+| 정상 종료도 서버 창에 `[에러]` 로 찍힘 | 상대가 연결을 끊은 것(Reset)도 오류로 출력 | 정상 퇴장으로 처리 | — |
+| 치트 시험이 결과 화면 중에 시작되면 "뚫림" 으로 잘못 나옴 | 결과 화면 동안은 새로 들어온 사람이 상태에 안 보임 | 두 캐릭터가 보일 때까지 기다린 뒤 시험 | 6주차 |
+
 ---
 
 ## 7. 데이터베이스
@@ -439,7 +459,7 @@ Unity 플레이어에서 클라이언트를 실제로 돌려(아래 8장) 화면
 | 저장소 | 저장하는 것 | 이유 |
 |---|---|---|
 | **MySQL** `animal_fighter` | 계정 · 캐릭터/맵/아이템 기준 정보 · 판 · 판 결과 · 누적 포인트 | 틀리면 안 되는 원본 · 관계가 있는 표 |
-| **Redis** | 누적 포인트 랭킹 (Sorted Set) · 오늘 판 수 | 빨라야 하는 것 · 잃어도 MySQL 로 다시 만들 수 있는 것 |
+| **Redis** | 누적 포인트 랭킹 (Sorted Set) | 빨라야 하는 것 · 잃어도 MySQL 로 다시 만들 수 있는 것 |
 | **MongoDB** `animal_fighter.match_logs` | 판 하나에 일어난 사건 (피격 · 탈락 · 아이템 · 스킬 · 자기장 · 붕괴) | 사건마다 모양이 다름 · 판 단위로 통째로 쓰고 읽음 |
 | 서버 메모리 | 좌표 · 총알 · 쿨타임 · 버프 · 구멍 · 자기장 구역 | 틱마다 바뀌는 값 — DB 에 쓰지 않음 |
 
@@ -447,7 +467,7 @@ Unity 플레이어에서 클라이언트를 실제로 돌려(아래 8장) 화면
 
 | 테이블 | 내용 |
 |---|---|
-| `characters` | 캐릭터 스탯 원본 (HP · 걸음 틱 · 발사 쿨 · 피해 · 피해 감소 · 스킬) — 서버가 시작할 때 읽음 |
+| `characters` | 캐릭터 스탯 원본 (HP · 걸음 틱 · 발사 쿨 · 피해 · 피해 감소 · 스킬) — 서버가 시작할 때 읽고, 접속하면 WELCOME 으로 클라이언트에도 보냄 (예측 · 선택 화면이 DB 값과 같아짐) |
 | `maps` · `item_types` | 맵 · 아이템 기준 정보 |
 | `players` | 닉네임(UNIQUE) · 누적 포인트 · 킬 · 승 · 판 수 · 가입/접속 시각 · 랭킹 인덱스 `idx_rank (total_points DESC, id)` |
 | `matches` | 판 (맵 · 판 번호 · 인원 · 시작/끝) |
@@ -463,10 +483,10 @@ Unity 플레이어에서 클라이언트를 실제로 돌려(아래 8장) 화면
 | 키 | 종류 | 내용 |
 |---|---|---|
 | `af:rank:points` | Sorted Set | 멤버 = 닉네임, 점수 = 누적 포인트. TOP 5 (`ZREVRANGE`) · 내 순위 (`ZREVRANK`) |
-| `af:stats:matches:YYYYMMDD` | String | 오늘 저장된 판 수 (`INCR`, 이틀 뒤 자동 삭제 `EXPIRE`) |
 
 랭킹은 MySQL 이 계산한 누적 포인트를 그대로 넣습니다(`ZADD`). 더하기(`ZINCRBY`)가 아니라 덮어쓰기라서 저장을 재시도해도 두 번 더해지지 않습니다.
-서버를 켤 때마다 MySQL 기준으로 다시 맞추고, Redis 가 재시작되어 비어 있으면 다시 채웁니다.
+서버를 켤 때마다 MySQL 기준으로 다시 맞추고, Redis 가 재시작되어 비어 있으면 다시 채웁니다. 다시 채울 때는 임시 키에 넣은 뒤 `RENAME` 으로 한 번에 바꿔서, 채우는 동안에도 순위가 비어 보이지 않습니다.
+판이 끝나면 참가자 점수 넣기(`ZADD`) · TOP 5 · 각자 순위(`ZREVRANK`)를 하나씩 기다리지 않고 한꺼번에 보낸 뒤 함께 기다립니다 (왕복 한 번).
 
 ### MongoDB 판 로그 문서
 

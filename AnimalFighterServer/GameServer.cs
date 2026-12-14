@@ -40,36 +40,25 @@ namespace AnimalFighterServer
 
             await CharacterRepository.LoadAsync();
 
-            try
+            if (await RedisCache.ConnectAsync() && Db.IsAvailable)
             {
-                if (await RedisCache.ConnectAsync() && Db.IsAvailable)
+                try
                 {
-                    try
-                    {
-                        int n = await RankingCache.RebuildAsync();
-                        Console.WriteLine($"[랭킹] MySQL 기준으로 Redis 랭킹을 맞췄습니다 ({n}명)");
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine($"[랭킹] Redis 랭킹을 맞추지 못했습니다 : {ex.Message}");
-                    }
+                    int n = await RankingCache.RebuildAsync();
+                    Console.WriteLine($"[랭킹] MySQL 기준으로 Redis 랭킹을 맞췄습니다 ({n}명)");
                 }
-            }
-            catch (NotImplementedException ex)
-            {
-                Console.WriteLine($"[Redis] {ex.Message} 이 아직 비어 있습니다. Redis 없이 시작합니다.");
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[랭킹] Redis 랭킹을 맞추지 못했습니다 : {ex.Message}");
+                }
             }
 
             RedisCache.Reconnected += () => _ = RankingCache.EnsureFilledAsync("재연결");
 
-            try
+            if (await MongoStore.ConnectAsync())
             {
-                if (await MongoStore.ConnectAsync())
-                    Console.WriteLine($"[Mongo] 판 로그 {await MatchLogRepository.CountAsync()}개");
-            }
-            catch (NotImplementedException ex)
-            {
-                Console.WriteLine($"[Mongo] {ex.Message} 이 아직 비어 있습니다. MongoDB 없이 시작합니다.");
+                try { Console.WriteLine($"[Mongo] 판 로그 {await MatchLogRepository.CountAsync()}개"); }
+                catch (Exception ex) { Console.WriteLine($"[Mongo] 판 로그 수를 읽지 못했습니다 : {ex.GetType().Name}"); }
             }
 
             _listenSocket = new Socket(
@@ -95,7 +84,18 @@ namespace AnimalFighterServer
 
             while (true)
             {
-                Socket clientSocket = await _listenSocket.AcceptAsync();
+                Socket clientSocket;
+                try
+                {
+                    clientSocket = await _listenSocket.AcceptAsync();
+                }
+                catch (SocketException ex)
+                {
+                    Console.WriteLine($"[TCP] 접속을 받지 못했습니다 : {ex.SocketErrorCode}");
+                    continue;
+                }
+
+                clientSocket.NoDelay = true;
 
                 int playerId = Interlocked.Increment(ref _nextPlayerId);
 
@@ -219,7 +219,6 @@ namespace AnimalFighterServer
                 }
                 if (logs.Count == 0) Console.WriteLine("  판 기록이 없습니다.");
             }
-            catch (NotImplementedException ex) { Console.WriteLine($"  {ex.Message} 이 비어 있습니다."); }
             catch (Exception ex) { Console.WriteLine($"  읽지 못했습니다 : {ex.GetType().Name}"); }
         }
 
@@ -250,7 +249,6 @@ namespace AnimalFighterServer
                 }
                 Console.WriteLine("  결과 : " + string.Join(" · ", log.Players.ConvertAll(p => $"{p.Ranking}위 {p.Nickname}({p.Character}) {p.Kills}킬 +{p.Points}점")));
             }
-            catch (NotImplementedException ex) { Console.WriteLine($"  {ex.Message} 가 비어 있습니다."); }
             catch (Exception ex) { Console.WriteLine($"  읽지 못했습니다 : {ex.GetType().Name}"); }
         }
 
@@ -270,14 +268,9 @@ namespace AnimalFighterServer
                 long total = await RankingCache.CountAsync();
                 sw.Stop();
 
-                Console.WriteLine($"  ── 랭킹 TOP 10 (Redis · {total}명 중 · {sw.Elapsed.TotalMilliseconds:0.0}ms · 오늘 {await StatsCache.TodayAsync()}판) ──");
+                Console.WriteLine($"  ── 랭킹 TOP 10 (Redis · {total}명 중 · {sw.Elapsed.TotalMilliseconds:0.0}ms) ──");
                 foreach (var e in top)
                     Console.WriteLine($"  {e.Rank,2}위  {e.Nickname,-10} {e.Score,5}점");
-            }
-            catch (NotImplementedException ex)
-            {
-                Console.WriteLine($"  {ex.Message} 가 비어 있습니다. MySQL 에서 읽습니다.");
-                await PrintRankingFromDbAsync();
             }
             catch (Exception ex)
             {
@@ -446,8 +439,11 @@ namespace AnimalFighterServer
             catch (Exception ex)
             {
                 Console.WriteLine($"[서버 에러] {ex.Message}");
-                Console.WriteLine("아무 키나 누르면 종료합니다.");
-                Console.ReadKey();
+                if (!Console.IsInputRedirected)
+                {
+                    Console.WriteLine("아무 키나 누르면 종료합니다.");
+                    Console.ReadKey();
+                }
             }
         }
     }

@@ -46,6 +46,10 @@ namespace AnimalFighter
             _me.Nickname = _nickname;
             _me.Character = JsonUtilityWrapper.GetInt(json, "Character");
 
+            GameConfig.ApplyStats(JsonUtilityWrapper.GetString(json, "Stats"));
+            RefreshCardStats();
+            _hudKeys[5] = _hudKeys[6] = int.MinValue;
+
 #if UNITY_EDITOR
             PlayerPrefs.SetString("AnimalFighter.Nickname", _nickname);
 #endif
@@ -54,7 +58,7 @@ namespace AnimalFighter
             {
                 _udp?.Stop();
                 _udp = new UdpNetworkClient();
-                _udp.Start(_myPlayerId, _udpToken);
+                _udp.Start(_myPlayerId, _udpToken, _network.ServerAddress);
                 _helloTimer = 2f;
 
                 _pendingInputs.Clear();
@@ -343,7 +347,8 @@ namespace AnimalFighter
             if (!_udp.TryGetLatestState(out List<RemotePlayer> players, out int ackSeq)) return;
 
             _lastAck = ackSeq;
-            var seen = new HashSet<int>();
+            HashSet<int> seen = _seenIds;
+            seen.Clear();
 
             foreach (var p in players)
             {

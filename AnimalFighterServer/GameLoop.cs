@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -75,6 +76,10 @@ namespace AnimalFighterServer
 
         public void MarkLobbyDirty() => _lobbyDirty = true;
 
+        private readonly ConcurrentQueue<ClientSession> _joiners = new ConcurrentQueue<ClientSession>();
+
+        public void QueueJoin(ClientSession s) => _joiners.Enqueue(s);
+
         public void ForceStart() => _forceStart = true;
 
         public async Task RunAsync()
@@ -114,6 +119,8 @@ namespace AnimalFighterServer
 
         private void RunTick(List<ClientSession> sessions)
         {
+            SendJoinState();
+
             UpdatePhase(sessions);
 
             IntakeInputs();
@@ -129,7 +136,6 @@ namespace AnimalFighterServer
 
                 if ((_tick - _roundStartTick) % GameRules.ITEM_SPAWN_TICKS == 0) SpawnItem();
                 CheckPickups();
-                ExpireBuffs();
 
                 UpdateMapGimmick();
 
@@ -337,11 +343,19 @@ namespace AnimalFighterServer
             BroadcastScore();
         }
 
-        public async Task SendCurrentStateAsync(ClientSession s)
+        private void SendJoinState()
         {
-            if (_phase == Phase.Playing)
+            while (_joiners.TryDequeue(out ClientSession? s))
             {
-                await s.SendAsync(new RoundStartPacket
+                if (!s.IsConnected) continue;
+
+                if (_phase != Phase.Playing)
+                {
+                    _lobbyDirty = true;
+                    continue;
+                }
+
+                _ = s.SendAsync(new RoundStartPacket
                 {
                     RoundNo = _roundNo,
                     Seconds = GameRules.ToSec(_phaseEndTick - _tick),
@@ -350,11 +364,7 @@ namespace AnimalFighterServer
                     Players = string.Join("|", _participants.Select(p => $"{p.PlayerId},{p.Nickname},{p.Character}")),
                 });
                 BroadcastMapSnapshot(s);
-                await s.SendAsync(new ScorePacket { Board = ScoreBoard() });
-            }
-            else
-            {
-                _lobbyDirty = true;
+                _ = s.SendAsync(new ScorePacket { Board = ScoreBoard() });
             }
         }
 
@@ -716,10 +726,6 @@ namespace AnimalFighterServer
                 ItemType = (int)item.Kind,
                 Seconds  = seconds,
             });
-        }
-
-        private void ExpireBuffs()
-        {
         }
 
         private string ScoreBoard()

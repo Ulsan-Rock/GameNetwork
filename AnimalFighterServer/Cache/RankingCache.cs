@@ -22,12 +22,6 @@ namespace AnimalFighterServer
             await RedisCache.Db0.SortedSetAddAsync(KEY, nickname, totalPoints);
         }
 
-        public static async Task<int?> PointsOfAsync(string nickname)
-        {
-            double? v = await RedisCache.Db0.SortedSetScoreAsync(KEY, nickname);
-            return v == null ? null : (int)v.Value;
-        }
-
         public static async Task<List<Entry>> TopAsync(int n)
         {
             SortedSetEntry[] rows = await RedisCache.Db0.SortedSetRangeByRankWithScoresAsync(
@@ -60,7 +54,8 @@ namespace AnimalFighterServer
             List<RankingRepository.PointRow> rows = await RankingRepository.AllPointsAsync();
 
             IDatabase db = RedisCache.Db0;
-            await db.KeyDeleteAsync(KEY);
+            const string tmp = KEY + ":rebuild";
+            await db.KeyDeleteAsync(tmp);
 
             var batch = new List<SortedSetEntry>(1000);
             foreach (var row in rows)
@@ -68,12 +63,15 @@ namespace AnimalFighterServer
                 batch.Add(new SortedSetEntry(row.Nickname, row.TotalPoints));
                 if (batch.Count == 1000)
                 {
-                    await db.SortedSetAddAsync(KEY, batch.ToArray());
+                    await db.SortedSetAddAsync(tmp, batch.ToArray());
                     batch.Clear();
                 }
             }
             if (batch.Count > 0)
-                await db.SortedSetAddAsync(KEY, batch.ToArray());
+                await db.SortedSetAddAsync(tmp, batch.ToArray());
+
+            if (rows.Count > 0) await db.KeyRenameAsync(tmp, KEY);
+            else                await db.KeyDeleteAsync(KEY);
 
             return rows.Count;
         }
@@ -95,10 +93,6 @@ namespace AnimalFighterServer
                 Console.ForegroundColor = ConsoleColor.Green;
                 Console.WriteLine($"[랭킹] Redis 가 비어 있어 MySQL 에서 {n}명을 채웠습니다 ({sw.ElapsedMilliseconds}ms · {why})");
                 Console.ResetColor();
-            }
-            catch (NotImplementedException ex)
-            {
-                Console.WriteLine($"[랭킹] {ex.Message} 가 비어 있습니다 — Redis 를 채우지 않았습니다.");
             }
             catch (Exception ex)
             {

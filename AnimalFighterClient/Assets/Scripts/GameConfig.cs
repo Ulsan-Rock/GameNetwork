@@ -42,6 +42,28 @@ namespace AnimalFighter
 
         public const int ROAR_RANGE = 2;
 
+        public static void ApplyStats(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            string[] rows = text.Split('|');
+            int[] v = new int[6];
+            for (int i = 0; i < rows.Length && i < CharHp.Length; i++)
+            {
+                string[] f = rows[i].Split(',');
+                if (f.Length < 6) continue;
+                bool ok = true;
+                for (int k = 0; k < 6; k++) ok &= int.TryParse(f[k], out v[k]);
+                if (!ok || v[0] <= 0 || v[1] < 2 || v[2] < 1 || v[5] < 1) continue;
+
+                CharHp[i]     = v[0];
+                StepTicks[i]  = v[1];
+                FireTicks[i]  = v[2];
+                CharDamage[i] = v[3];
+                CharReduce[i] = Mathf.Clamp(v[4], 0, 90);
+                SkillTicks[i] = v[5];
+            }
+        }
+
         public static float Dps(int c) => CharDamage[c] / (FireTicks[c] * TICK);
 
         public static float CellsPerSec(int c) => 1f / (StepTicks[c] * TICK);

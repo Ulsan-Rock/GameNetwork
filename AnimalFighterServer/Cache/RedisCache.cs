@@ -51,10 +51,6 @@ namespace AnimalFighterServer
                 HookEvents(mux);
                 return true;
             }
-            catch (NotImplementedException)
-            {
-                throw;
-            }
             catch (Exception ex)
             {
                 Console.ForegroundColor = ConsoleColor.Yellow;

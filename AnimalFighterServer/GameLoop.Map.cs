@@ -84,7 +84,7 @@ namespace AnimalFighterServer
             if (_tick >= _nextZoneDamage)
             {
                 _nextZoneDamage += GameRules.ZONE_DAMAGE_TICKS;
-                foreach (var p in new List<ClientSession>(_participants))
+                foreach (var p in _participants)
                     if (p.Alive && !InZone(p.X, p.Y))
                         Hit(p, null, GameRules.ZONE_DAMAGE, "zone");
             }
@@ -144,7 +144,7 @@ namespace AnimalFighterServer
                     foreach (var it in new List<Item>(_items.Values))
                         if (_holes[it.X, it.Y]) _items.Remove(it.Id);
 
-                    foreach (var p in new List<ClientSession>(_participants))
+                    foreach (var p in _participants)
                         if (p.Alive && _holes[p.X, p.Y])
                             Eliminate(p, null, "fall");
                 }

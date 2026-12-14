@@ -41,6 +41,8 @@ namespace CheatClient
             }
 
             Console.WriteLine($"  피해자 접속번호 {_victim.PlayerId} · 공격자 접속번호 {_attacker.PlayerId}");
+            if (!await _victim.WaitVisibleAsync(15) || !await _attacker.WaitVisibleAsync(15))
+                Console.WriteLine("  (서버 상태에 두 캐릭터가 아직 안 보입니다 — 결과는 참고만 하세요)");
             Console.WriteLine();
 
             bool auto = args.Contains("--all");
@@ -375,6 +377,16 @@ namespace CheatClient
         {
             await Task.Delay(100);
             lock (_lock) return _pos.TryGetValue(PlayerId, out var p) ? p : (-1, -1);
+        }
+
+        public async Task<bool> WaitVisibleAsync(int seconds)
+        {
+            for (int i = 0; i < seconds * 10; i++)
+            {
+                lock (_lock) if (_pos.ContainsKey(PlayerId)) return true;
+                await Task.Delay(100);
+            }
+            return false;
         }
 
         public async Task<bool> WaitForRoundAsync(int seconds)

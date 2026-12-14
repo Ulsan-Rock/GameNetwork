@@ -81,6 +81,7 @@ namespace AnimalFighterServer
         public int    UdpToken  { get; set; }
         public int    Character { get; set; }
         public int    TotalPoints { get; set; }
+        public string Stats     { get; set; } = "";
     }
 
     public class ChatEchoPacket

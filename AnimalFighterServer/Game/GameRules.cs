@@ -111,6 +111,10 @@ namespace AnimalFighterServer
         public static CharacterStat Character(int index)
             => Characters[Math.Clamp(index, 0, Characters.Length - 1)];
 
+        public static string StatsText()
+            => string.Join("|", Array.ConvertAll(Characters,
+                   c => $"{c.MaxHp},{c.StepTicks},{c.FireTicks},{c.Damage},{c.ReducePct},{c.SkillTicks}"));
+
         public const int BLINK_CELLS = 3;
         public const int ROAR_DAMAGE = 25;
         public const int ROAR_RANGE  = 2;

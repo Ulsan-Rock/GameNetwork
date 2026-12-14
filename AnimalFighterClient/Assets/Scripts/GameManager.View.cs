@@ -464,9 +464,12 @@ namespace AnimalFighter
             }
         }
 
+        private readonly HashSet<int> _seenIds = new HashSet<int>();
+
         private void RemoveMissingViews(HashSet<int> seen)
         {
-            var gone = new List<int>();
+            List<int> gone = _goneIds;
+            gone.Clear();
             foreach (var id in _views.Keys) if (!seen.Contains(id)) gone.Add(id);
             foreach (int id in gone)
             {

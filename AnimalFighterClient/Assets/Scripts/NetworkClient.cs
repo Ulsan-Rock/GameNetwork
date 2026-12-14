@@ -21,6 +21,8 @@ namespace AnimalFighter
 
         public bool IsConnected => _isConnected;
 
+        public System.Net.IPAddress ServerAddress { get; private set; }
+
         private readonly ConcurrentQueue<string> _receiveQueue = new ConcurrentQueue<string>();
 
         private readonly SemaphoreSlim _sendLock = new SemaphoreSlim(1, 1);
@@ -37,6 +39,8 @@ namespace AnimalFighter
                     throw new TimeoutException($"{CONNECT_TIMEOUT_MS / 1000}초 안에 서버가 답하지 않습니다");
                 }
                 await connect.ConfigureAwait(false);
+                ServerAddress = ((System.Net.IPEndPoint)_client.Client.RemoteEndPoint).Address;
+                if (ServerAddress.IsIPv4MappedToIPv6) ServerAddress = ServerAddress.MapToIPv4();
                 _stream = _client.GetStream();
                 _isConnected = true;
 

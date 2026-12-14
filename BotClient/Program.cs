@@ -186,6 +186,22 @@ namespace BotClient
             Log(ConsoleColor.DarkGray, "연결 종료");
         }
 
+        private static void ApplyStats(string? text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            string[] rows = text.Split('|');
+            for (int i = 0; i < rows.Length && i < StepTicks.Length; i++)
+            {
+                string[] f = rows[i].Split(',');
+                if (f.Length < 6) continue;
+                if (!int.TryParse(f[1], out int step) || !int.TryParse(f[2], out int fire) || !int.TryParse(f[5], out int skill)) continue;
+                if (step < 2 || fire < 1 || skill < 1) continue;
+                StepTicks[i] = step;
+                FireMs[i]    = fire * 33;
+                SkillMs[i]   = skill * 33;
+            }
+        }
+
         private async Task HandleTcpAsync(JObject p)
         {
             int type = p.Value<int>("Type");
@@ -195,6 +211,7 @@ namespace BotClient
                     _playerId = p.Value<int>("PlayerId");
                     _token    = p.Value<int>("UdpToken");
                     Log(ConsoleColor.Green, p.Value<string>("Message") ?? "");
+                    ApplyStats(p.Value<string>("Stats"));
                     await SendUdpAsync($"HELLO|{_playerId}|{_token}");
                     await SendTcpAsync(new { Type = 4, Ready = 1 });
                     break;
