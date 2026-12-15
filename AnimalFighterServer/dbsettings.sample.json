@@ -1,5 +1,5 @@
 {
-  "ConnectionString": "Server=127.0.0.1;Port=3306;Database=animal_fighter;User ID=af_server;Password=af-server-2026;Connection Timeout=3;",
+  "ConnectionString": "Server=127.0.0.1;Port=3306;Database=animal_fighter;User ID=af_server;Password=af-server-2026;Connection Timeout=3;AllowPublicKeyRetrieval=True;",
   "Redis": "127.0.0.1:6379",
   "Mongo": "mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=3000"
 }

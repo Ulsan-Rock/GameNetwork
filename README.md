@@ -230,12 +230,13 @@
 
 ```json
 {
-  "ConnectionString": "Server=127.0.0.1;Port=3306;Database=animal_fighter;User ID=af_server;Password=af-server-2026;Connection Timeout=3;",
+  "ConnectionString": "Server=127.0.0.1;Port=3306;Database=animal_fighter;User ID=af_server;Password=af-server-2026;Connection Timeout=3;AllowPublicKeyRetrieval=True;",
   "Redis": "127.0.0.1:6379",
   "Mongo": "mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=3000"
 }
 ```
 
+MySQL 칸 이름은 수업 방식의 `ConnectionString` 과 공지 예시의 `MySql` 을 둘 다 읽습니다. root 로 접속하고 싶으면 이 칸만 `User ID=root;Password=…` 로 바꾸면 됩니다.
 `af_server` 는 `schema.sql` 이 만드는 로컬 전용 계정이고, SELECT · INSERT · UPDATE 권한만 있습니다 (8주차 최소 권한).
 DB 가 하나도 안 켜져 있어도 서버는 뜨고 게임은 됩니다. 저장 · 랭킹 · 판 로그만 남지 않습니다.
 

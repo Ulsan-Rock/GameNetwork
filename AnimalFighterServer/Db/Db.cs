@@ -21,12 +21,13 @@ namespace AnimalFighterServer
         private class Settings
         {
             public string ConnectionString { get; set; } = "";
+            public string MySql            { get; set; } = "";
             public string Redis            { get; set; } = "";
             public string Mongo            { get; set; } = "";
         }
 
         public const string DEFAULT_MYSQL =
-            "Server=127.0.0.1;Port=3306;Database=animal_fighter;User ID=af_server;Password=af-server-2026;Connection Timeout=3;";
+            "Server=127.0.0.1;Port=3306;Database=animal_fighter;User ID=af_server;Password=af-server-2026;Connection Timeout=3;AllowPublicKeyRetrieval=True;";
         public const string DEFAULT_REDIS = "127.0.0.1:6379";
         public const string DEFAULT_MONGO = "mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=3000";
 
@@ -52,7 +53,8 @@ namespace AnimalFighterServer
                 Console.WriteLine($"[DB] {SETTINGS_FILE} 가 없어서 기본값(localhost · af_server)을 씁니다");
             }
 
-            ConnectionString = string.IsNullOrWhiteSpace(s?.ConnectionString) ? DEFAULT_MYSQL : s!.ConnectionString;
+            string mysql = !string.IsNullOrWhiteSpace(s?.ConnectionString) ? s!.ConnectionString : s?.MySql ?? "";
+            ConnectionString = string.IsNullOrWhiteSpace(mysql) ? DEFAULT_MYSQL : mysql;
             RedisConfig      = string.IsNullOrWhiteSpace(s?.Redis)            ? DEFAULT_REDIS : s!.Redis;
             MongoConfig      = string.IsNullOrWhiteSpace(s?.Mongo)            ? DEFAULT_MONGO : s!.Mongo;
             return true;

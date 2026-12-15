@@ -80,6 +80,61 @@ jobs:
       - name: 제출 압축 파일 만들기 (학번 · 이름 자리는 예시)
         shell: pwsh
         run: powershell -ExecutionPolicy Bypass -File tools\make_submission.ps1 -StudentId 20260000 -Name student
+      - name: 교수님 PC 처럼 — 새 폴더에 압축 풀기 · 구성 확인
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem submit\*.zip | Select-Object -First 1
+          "압축 파일 : $($zip.Name) · $([math]::Round($zip.Length / 1MB, 1)) MB"
+          Expand-Archive $zip.FullName -DestinationPath C:\prof -Force
+          $root = (Get-ChildItem C:\prof -Directory | Select-Object -First 1).FullName
+          "PROF=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Get-ChildItem $root | Format-Table Name, Length -AutoSize
+          $missing = $false
+          foreach ($p in 'README.md', 'AnimalFighter.sln', 'sql\schema.sql', 'AnimalFighterServer\dbsettings.json',
+                         'AnimalFighterClient\Packages\manifest.json', 'AnimalFighterClient\Assets\Scenes\Main.unity',
+                         'Run\Server\AnimalFighterServer.exe', 'Run\Server\dbsettings.json',
+                         'Run\BotClient\BotClient.exe', 'Run\CheatClient\CheatClient.exe', 'run_server.bat') {
+            if (Test-Path (Join-Path $root $p)) { "있음 : $p" } else { "없음 : $p"; $missing = $true }
+          }
+          foreach ($bad in 'bin', 'obj', '.git', '4주차_실습자료_학생용', '5주차_실습자료_학생용') {
+            $hit = Get-ChildItem $root -Recurse -Directory -Force -Filter $bad -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\Run\\' }
+            if ($hit) { "들어가면 안 되는 폴더 : $bad"; $missing = $true }
+          }
+          if ($missing) { exit 1 }
+
+      - name: 교수님 PC 처럼 — 푼 폴더에서 솔루션 빌드
+        shell: pwsh
+        run: dotnet build "$env:PROF\AnimalFighter.sln" -c Release --nologo -v q
+
+      - name: 교수님 PC 처럼 — 푼 폴더의 서버 · 봇 · 치트 클라이언트 실행 (DB 없이)
+        shell: pwsh
+        run: |
+          $root = $env:PROF
+          $srv = Start-Process -FilePath "$root\Run\Server\AnimalFighterServer.exe" -ArgumentList '--round', '15' `
+                 -WorkingDirectory "$root\Run\Server" -RedirectStandardOutput C:\prof\server.log -RedirectStandardError C:\prof\server.err -PassThru
+          Start-Sleep -Seconds 6
+          $bot = Start-Process -FilePath "$root\Run\BotClient\BotClient.exe" -ArgumentList '3', '--rounds', '1' `
+                 -RedirectStandardOutput C:\prof\bot.log -RedirectStandardError C:\prof\bot.err -PassThru
+          $bot | Wait-Process -Timeout 90 -ErrorAction SilentlyContinue
+          if (-not $bot.HasExited) { $bot | Stop-Process -Force }
+          Start-Sleep -Seconds 7
+          $cheat = Start-Process -FilePath "$root\Run\CheatClient\CheatClient.exe" -ArgumentList '127.0.0.1', '--all' `
+                   -RedirectStandardOutput C:\prof\cheat.log -RedirectStandardError C:\prof\cheat.err -PassThru
+          $cheat | Wait-Process -Timeout 90 -ErrorAction SilentlyContinue
+          if (-not $cheat.HasExited) { $cheat | Stop-Process -Force }
+          Start-Sleep -Seconds 2
+          $srv | Stop-Process -Force
+          "── server.log ──";  Get-Content C:\prof\server.log -Encoding utf8
+          "── bot.log ──";     Get-Content C:\prof\bot.log -Encoding utf8 | Select-Object -Last 15
+          "── cheat.log ──";   Get-Content C:\prof\cheat.log -Encoding utf8
+          $server = Get-Content C:\prof\server.log -Raw -Encoding utf8
+          $cheatText = Get-Content C:\prof\cheat.log -Raw -Encoding utf8
+          if ($server -notmatch '판 끝')        { "판이 끝나지 않았습니다"; exit 1 }
+          if ($server -match '처리 중 에러')     { "서버 틱 에러"; exit 1 }
+          if ($cheatText -match '뚫림')         { "치트가 뚫렸습니다"; exit 1 }
+          if ($cheatText -notmatch '차단')      { "치트 시험이 돌지 않았습니다"; exit 1 }
+          "교수님 PC 처럼 실행 : 통과"
+
       - uses: actions/upload-artifact@v4
         with:
           name: submission-example
