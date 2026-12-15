@@ -24,6 +24,7 @@ namespace AnimalFighterServer
 
     public class MatchRecord
     {
+        public string           RoomCode  { get; set; } = "";
         public int              RoundNo   { get; set; }
         public int              Map       { get; set; }
         public DateTime         StartedAt { get; set; }

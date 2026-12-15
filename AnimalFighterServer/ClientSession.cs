@@ -68,6 +68,9 @@ namespace AnimalFighterServer
 
         public int TotalPoints { get; set; }
 
+        private volatile GameLoop? _room;
+        public GameLoop? Room { get => _room; set => _room = value; }
+
         public const int MAX_NICKNAME = 20;
         public const int MAX_CHAT     = 100;
 
@@ -116,12 +119,16 @@ namespace AnimalFighterServer
 
         private async Task HandlePacketAsync(string json)
         {
-            dynamic? packet;
-            try { packet = JsonConvert.DeserializeObject(json); }
-            catch (JsonException) { Console.WriteLine($"[경고] ID:{PlayerId} 깨진 JSON"); return; }
-            if (packet == null || packet.Type == null) return;
-
-            int type = (int)packet.Type;
+            int type;
+            try
+            {
+                type = Newtonsoft.Json.Linq.JObject.Parse(json).Value<int?>("Type") ?? 0;
+            }
+            catch (Exception)
+            {
+                Console.WriteLine($"[경고] ID:{PlayerId} 깨진 패킷");
+                return;
+            }
 
             if (!LoggedIn && type != PacketType.LOGIN) return;
 
@@ -141,6 +148,10 @@ namespace AnimalFighterServer
 
                 case PacketType.READY:
                     HandleReady(json);
+                    break;
+
+                case PacketType.ROOM:
+                    HandleRoom(json);
                     break;
 
                 default:
@@ -231,20 +242,9 @@ namespace AnimalFighterServer
             });
             if (!_isConnected) return;
 
-            X = PrevX = Random.Shared.Next(4, GameRules.MAP_W - 4);
-            Y = PrevY = Random.Shared.Next(3, GameRules.MAP_H - 3);
-
             LoggedIn = true;
 
-            GameServer.Instance.Loop.QueueJoin(this);
-
-            GameServer.Instance.Broadcast(new NoticePacket
-            {
-                Type    = PacketType.PLAYER_IN,
-                Message = $"{Nickname}님이 입장했습니다."
-            }, exceptPlayerId: PlayerId);
-
-            GameServer.Instance.Loop.MarkLobbyDirty();
+            GameServer.Instance.Rooms.Request(this, RoomRequestKind.Login, login.Room);
         }
 
         private void HandleChat(string json)
@@ -257,8 +257,11 @@ namespace AnimalFighterServer
             if ((DateTime.Now - _lastChatAt).TotalMilliseconds < 500) return;
             _lastChatAt = DateTime.Now;
 
-            Console.WriteLine($"[채팅] {Nickname} : {msg}");
-            GameServer.Instance.Broadcast(new ChatEchoPacket { Nickname = Nickname, Message = msg });
+            GameLoop? room = Room;
+            Console.WriteLine($"[채팅 {room?.Code ?? "-"}] {Nickname} : {msg}");
+            var echo = new ChatEchoPacket { Nickname = Nickname, Message = msg };
+            if (room != null) room.Broadcast(echo);
+            else _ = SendAsync(echo);
         }
 
         private void HandleSelect(string json)
@@ -267,8 +270,7 @@ namespace AnimalFighterServer
             if (p == null) return;
             if (p.Character < 0 || p.Character >= GameRules.Characters.Length) return;
 
-            SelectedCharacter = p.Character;
-            GameServer.Instance.Loop.MarkLobbyDirty();
+            GameServer.Instance.Rooms.Request(this, RoomRequestKind.Select, value: p.Character);
         }
 
         private void HandleReady(string json)
@@ -277,7 +279,25 @@ namespace AnimalFighterServer
             if (p == null) return;
 
             Ready = p.Ready != 0;
-            GameServer.Instance.Loop.MarkLobbyDirty();
+            Room?.MarkLobbyDirty();
+        }
+
+        private void HandleRoom(string json)
+        {
+            RoomPacket? p = JsonConvert.DeserializeObject<RoomPacket>(json);
+            if (p == null) return;
+
+            RoomRequestKind? kind = p.Action switch
+            {
+                RoomAction.QUICK  => RoomRequestKind.Quick,
+                RoomAction.CREATE => RoomRequestKind.Create,
+                RoomAction.JOIN   => RoomRequestKind.Join,
+                RoomAction.OPEN   => RoomRequestKind.Open,
+                _                 => null,
+            };
+            if (kind == null) return;
+
+            GameServer.Instance.Rooms.Request(this, kind.Value, p.Code);
         }
 
         private static async Task<string> RankTextAsync(string nickname)
@@ -351,14 +371,15 @@ namespace AnimalFighterServer
             if (DbPlayerId != 0)
                 GameServer.Instance.ReleaseAccount(DbPlayerId, PlayerId);
 
-            if (LoggedIn)
+            GameLoop? room = Room;
+            if (LoggedIn && room != null)
             {
-                GameServer.Instance.Broadcast(new NoticePacket
+                room.Broadcast(new NoticePacket
                 {
                     Type    = PacketType.PLAYER_OUT,
                     Message = $"{Nickname}님이 나갔습니다."
-                });
-                GameServer.Instance.Loop.MarkLobbyDirty();
+                }, PlayerId);
+                room.MarkLobbyDirty();
             }
         }
     }

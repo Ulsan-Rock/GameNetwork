@@ -132,7 +132,7 @@ namespace AnimalFighterServer
 
             AddEvent(new RoundEvent { T = RoundTime(), Type = "skill", Who = s.Nickname, Item = c.Code, X = s.X, Y = s.Y });
 
-            GameServer.Instance.Broadcast(new SkillPacket
+            Broadcast(new SkillPacket
             {
                 PlayerId = s.PlayerId, Nickname = s.Nickname, Character = c.Index, X = s.X, Y = s.Y,
             });
@@ -209,7 +209,7 @@ namespace AnimalFighterServer
                 Damage = dmg, Hp = Math.Max(0, victim.Hp), Cause = blocked.Length > 0 ? blocked : cause,
             });
 
-            GameServer.Instance.Broadcast(new HitPacket
+            Broadcast(new HitPacket
             {
                 AttackerId = attacker?.PlayerId ?? 0,
                 Attacker   = attackerName,
@@ -259,7 +259,7 @@ namespace AnimalFighterServer
                 Cause = cause, X = victim.X, Y = victim.Y,
             });
 
-            GameServer.Instance.Broadcast(new KillPacket
+            Broadcast(new KillPacket
             {
                 KillerId = killer?.PlayerId ?? 0,
                 Killer   = killerName,

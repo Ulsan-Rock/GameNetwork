@@ -31,8 +31,9 @@ namespace CheatClient
 
             try
             {
-                _victim   = await Bot.ConnectAsync("피해자" + new Random().Next(10, 99));
-                _attacker = await Bot.ConnectAsync("공격자" + new Random().Next(10, 99));
+                _victim   = await Bot.ConnectAsync("피해자" + new Random().Next(10, 99), 1);
+                string room = await _victim.WaitRoomAsync(5);
+                _attacker = await Bot.ConnectAsync("공격자" + new Random().Next(10, 99), 2, room);
             }
             catch (Exception ex)
             {
@@ -40,7 +41,7 @@ namespace CheatClient
                 return;
             }
 
-            Console.WriteLine($"  피해자 접속번호 {_victim.PlayerId} · 공격자 접속번호 {_attacker.PlayerId}");
+            Console.WriteLine($"  피해자 접속번호 {_victim.PlayerId} · 공격자 접속번호 {_attacker.PlayerId} · 방 {_victim.RoomCode} (공격자는 방 코드로 같은 방에 들어감)");
             if (!await _victim.WaitVisibleAsync(15) || !await _attacker.WaitVisibleAsync(15))
                 Console.WriteLine("  (서버 상태에 두 캐릭터가 아직 안 보입니다 — 결과는 참고만 하세요)");
             Console.WriteLine();
@@ -243,6 +244,7 @@ namespace CheatClient
         public string ServerNickname = "";
         public int    BulletsFiredByMe;
         public volatile bool InRound;
+        public volatile string RoomCode = "";
 
         private Socket _tcp = null!;
         private Socket _udp = null!;
@@ -257,7 +259,13 @@ namespace CheatClient
         public int NextSeq() => Interlocked.Increment(ref _seq);
         public int PeekSeq() => _seq;
 
-        public static async Task<Bot> ConnectAsync(string nickname)
+        public async Task<string> WaitRoomAsync(int seconds)
+        {
+            for (int i = 0; i < seconds * 10 && RoomCode.Length == 0; i++) await Task.Delay(100);
+            return RoomCode;
+        }
+
+        public static async Task<Bot> ConnectAsync(string nickname, int character = 2, string room = "")
         {
             var b = new Bot();
             b._tcp = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
@@ -269,7 +277,7 @@ namespace CheatClient
 
             _ = b.TcpLoopAsync();
             _ = b.UdpLoopAsync();
-            await b.SendTcpAsync(new { Type = 1, Nickname = nickname, Character = 2 });
+            await b.SendTcpAsync(new { Type = 1, Nickname = nickname, Character = character, Room = room });
 
             if (await Task.WhenAny(b._welcome.Task, Task.Delay(5000)) != b._welcome.Task)
                 throw new Exception("WELCOME 이 오지 않습니다");
@@ -331,6 +339,7 @@ namespace CheatClient
                         WelcomeMessage = p.Value<string>("Message") ?? "";
                         _welcome.TrySetResult(true);
                     }
+                    else if (type == 22) RoomCode = p.Value<string>("Room") ?? "";
                     else if (type == 40) InRound = true;
                     else if (type == 41) InRound = false;
                 }

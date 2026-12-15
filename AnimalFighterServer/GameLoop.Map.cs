@@ -71,7 +71,7 @@ namespace AnimalFighterServer
 
                     AddEvent(new RoundEvent { T = RoundTime(), Type = "zone", Who = "", X = _zoneX1, Y = _zoneY1, Item = $"{w}x{h}" });
 
-                    GameServer.Instance.Broadcast(new MapEventPacket
+                    Broadcast(new MapEventPacket
                     {
                         Kind = "zone", X1 = _zoneX1, Y1 = _zoneY1, X2 = _zoneX2, Y2 = _zoneY2,
                     });
@@ -139,7 +139,7 @@ namespace AnimalFighterServer
                     }
 
                     AddEvent(new RoundEvent { T = RoundTime(), Type = "collapse", Who = "", Count = broken.Count });
-                    GameServer.Instance.Broadcast(new MapEventPacket { Kind = "break", Cells = sb.ToString() });
+                    Broadcast(new MapEventPacket { Kind = "break", Cells = sb.ToString() });
 
                     foreach (var it in new List<Item>(_items.Values))
                         if (_holes[it.X, it.Y]) _items.Remove(it.Id);
@@ -170,7 +170,7 @@ namespace AnimalFighterServer
                 }
 
                 if (made > 0)
-                    GameServer.Instance.Broadcast(new MapEventPacket { Kind = "warn", Cells = sb.ToString() });
+                    Broadcast(new MapEventPacket { Kind = "warn", Cells = sb.ToString() });
             }
         }
 
@@ -196,7 +196,7 @@ namespace AnimalFighterServer
                 Cells = CellsText(_holes),
                 Warn  = CellsText(_warn),
             };
-            if (to == null) GameServer.Instance.Broadcast(p);
+            if (to == null) Broadcast(p);
             else _ = to.SendAsync(p);
         }
     }

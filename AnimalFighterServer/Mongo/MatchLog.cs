@@ -11,6 +11,7 @@ namespace AnimalFighterServer
     {
         [BsonId]                     public ObjectId        Id        { get; set; }
         [BsonElement("match_id")]    public long            MatchId   { get; set; }
+        [BsonElement("room")]        public string          Room      { get; set; } = "";
         [BsonElement("round_no")]    public int             RoundNo   { get; set; }
         [BsonElement("map")]         public int             Map       { get; set; }
         [BsonElement("map_name")]    public string          MapName   { get; set; } = "";
@@ -22,6 +23,7 @@ namespace AnimalFighterServer
         public static MatchLog From(MatchRecord m, long matchId) => new MatchLog
         {
             MatchId   = matchId,
+            Room      = m.RoomCode,
             RoundNo   = m.RoundNo,
             Map       = m.Map,
             MapName   = GameRules.MapNames[Math.Clamp(m.Map, 0, GameRules.MapNames.Length - 1)],

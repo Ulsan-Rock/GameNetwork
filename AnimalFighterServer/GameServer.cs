@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
@@ -16,12 +17,12 @@ namespace AnimalFighterServer
         private Socket? _listenSocket;
         private int _nextPlayerId = 0;
 
-        private GameLoop? _gameLoop;
+        private RoomManager? _rooms;
         private readonly System.Diagnostics.Stopwatch _uptime = new();
 
         private readonly SaveQueue _saveQueue = new SaveQueue();
 
-        public GameLoop Loop => _gameLoop!;
+        public RoomManager Rooms => _rooms!;
 
         private readonly ConcurrentDictionary<int, ClientSession> _sessions = new();
 
@@ -76,8 +77,8 @@ namespace AnimalFighterServer
             var udpServer = new UdpServer();
             _ = udpServer.StartAsync();
 
-            _gameLoop = new GameLoop(udpServer, _saveQueue);
-            _ = _gameLoop.RunAsync();
+            _rooms = new RoomManager(udpServer, _saveQueue);
+            _ = _rooms.RunAsync();
 
             _ = StatsLoopAsync();
             _ = ConsoleCommandLoopAsync();
@@ -96,6 +97,7 @@ namespace AnimalFighterServer
                 }
 
                 clientSocket.NoDelay = true;
+                EnableKeepAlive(clientSocket);
 
                 int playerId = Interlocked.Increment(ref _nextPlayerId);
 
@@ -108,30 +110,49 @@ namespace AnimalFighterServer
             }
         }
 
+        private static void EnableKeepAlive(Socket socket)
+        {
+            try
+            {
+                socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+                socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 10);
+                socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 2);
+                socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 3);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private static string RoomText(GameLoop r) => r.CurrentPhase switch
+        {
+            Phase.Lobby     => $"{r.Code} 대기 {r.MemberCount}명",
+            Phase.Countdown => $"{r.Code} 카운트다운 {r.RemainSeconds}s",
+            Phase.Playing   => $"{r.Code} {r.RoundNo}판 {GameRules.MapNames[(int)r.CurrentMap]} {r.RemainSeconds,2}s 생존 {r.AliveCount}",
+            _               => $"{r.Code} 결과",
+        };
+
         private async Task StatsLoopAsync()
         {
             while (true)
             {
                 await Task.Delay(3000);
-                if (_gameLoop == null) continue;
+                if (_rooms == null) continue;
 
-                if (_sessions.IsEmpty && _gameLoop.CurrentPhase == Phase.Lobby) continue;
+                GameLoop[] rooms = _rooms.Rooms;
+                if (_sessions.IsEmpty && rooms.Length == 0) continue;
 
-                string phase = _gameLoop.CurrentPhase switch
-                {
-                    Phase.Lobby     => "대기실",
-                    Phase.Countdown => $"카운트다운 {_gameLoop.RemainSeconds}s",
-                    Phase.Playing   => $"{_gameLoop.RoundNo}판 {GameRules.MapNames[(int)_gameLoop.CurrentMap]} {_gameLoop.RemainSeconds,2}s 생존 {_gameLoop.AliveCount}",
-                    _               => "결과",
-                };
+                int bullets = 0, items = 0;
+                foreach (GameLoop r in rooms) { bullets += r.BulletCount; items += r.ItemCount; }
+                string roomText = rooms.Length == 0 ? "방 없음" : $"방 {rooms.Length}개 [{string.Join(" · ", rooms.Select(RoomText))}]";
 
                 Console.WriteLine(
                     (GameLoop.DefenseOff ? "[방어OFF] " : "") +
                     $"[통계] t={_uptime.Elapsed.TotalSeconds,5:F0}s | " +
-                    $"접속 {_sessions.Count,2} | {phase} | " +
-                    $"입력 {_gameLoop.InputCount,6} 거부 {_gameLoop.RejectCount,4} 폐기 {_gameLoop.DropCount,4} 연사차단 {_gameLoop.FireBlocked,4} | " +
-                    $"총알 {_gameLoop.BulletCount,2} 아이템 {_gameLoop.ItemCount} | " +
-                    $"UDP 보냄 {_gameLoop.UdpSent,7} 아낌 {_gameLoop.UdpSkipped,7} | " +
+                    $"접속 {_sessions.Count,2} | {roomText} | " +
+                    $"입력 {Counters.Input,6} 거부 {Counters.Reject,4} 폐기 {Counters.Drop,4} 연사차단 {Counters.FireBlocked,4} | " +
+                    $"총알 {bullets,2} 아이템 {items} | " +
+                    $"UDP 보냄 {Counters.UdpSent,7} 아낌 {Counters.UdpSkipped,7} | " +
                     $"저장 {_saveQueue.Saved} 실패 {_saveQueue.Failed} 대기 {_saveQueue.Pending}");
             }
         }
@@ -161,8 +182,8 @@ namespace AnimalFighterServer
                 {
                     if (int.TryParse(trimmed.Substring(4).Trim(), out int m) && m >= 1 && m <= 3)
                     {
-                        _gameLoop!.SetNextMap((MapKind)(m - 1));
-                        Console.WriteLine($"  다음 판 맵 : {GameRules.MapNames[m - 1]}");
+                        _rooms!.SetNextMap((MapKind)(m - 1));
+                        Console.WriteLine($"  모든 방의 다음 판 맵 : {GameRules.MapNames[m - 1]}");
                     }
                     else Console.WriteLine("  사용법 : map 1 (자기장) · map 2 (총알 난사) · map 3 (땅 붕괴)");
                     continue;
@@ -176,14 +197,21 @@ namespace AnimalFighterServer
 
                     case "who":
                         foreach (var s in GetSessions())
-                            Console.WriteLine($"  접속번호 {s.PlayerId,3} · DB id {s.DbPlayerId,4} · {s.Nickname} · " +
+                            Console.WriteLine($"  접속번호 {s.PlayerId,3} · DB id {s.DbPlayerId,4} · 방 {s.Room?.Code ?? "-"} · {s.Nickname} · " +
                                               $"{GameRules.Character(s.SelectedCharacter).Name} · {(s.Ready ? "준비" : "대기")}" +
                                               (s.InMatch ? $" · HP {s.Hp}/{s.MaxHp} · {s.Kills}킬{(s.Alive ? "" : " · 탈락")}" : "") +
                                               (s.UdpEndPoint == null ? " · UDP 미등록" : ""));
                         break;
 
+                    case "rooms":
+                        foreach (GameLoop r in _rooms!.Rooms)
+                            Console.WriteLine($"  방 {r.Code} · {(r.Open ? "공개" : "비공개")} · {r.MemberCount}/{GameRules.MAX_IN_MATCH}명 · {RoomText(r)} · " +
+                                              string.Join(", ", r.Members.Select(m => (m.PlayerId == r.HostId ? "★" : "") + m.Nickname)));
+                        if (_rooms.Rooms.Length == 0) Console.WriteLine("  열린 방이 없습니다.");
+                        break;
+
                     case "start":
-                        _gameLoop!.ForceStart();
+                        _rooms!.ForceStart();
                         Console.WriteLine("  준비를 기다리지 않고 시작합니다.");
                         break;
 
@@ -195,7 +223,7 @@ namespace AnimalFighterServer
                         break;
 
                     default:
-                        Console.WriteLine("  명령 : rank · rankdb · rebuild · who · start · cheat · map 1~3");
+                        Console.WriteLine("  명령 : rank · rankdb · rebuild · who · rooms · start · cheat · map 1~3");
                         Console.WriteLine("         log 닉네임 (최근 판 · MongoDB) · replay 판번호 (판 다시 보기 · MongoDB)");
                         break;
                 }
@@ -347,18 +375,6 @@ namespace AnimalFighterServer
         public System.Collections.Generic.List<ClientSession> GetSessions()
         {
             return new System.Collections.Generic.List<ClientSession>(_sessions.Values);
-        }
-
-        public void Broadcast(object packet, int exceptPlayerId = -1)
-        {
-            byte[]? frame = null;
-            foreach (var pair in _sessions)
-            {
-                if (pair.Key == exceptPlayerId) continue;
-                if (!pair.Value.LoggedIn) continue;
-                frame ??= PacketHelper.Frame(packet);
-                _ = pair.Value.SendFrameAsync(frame);
-            }
         }
 
         private void PrintBanner()

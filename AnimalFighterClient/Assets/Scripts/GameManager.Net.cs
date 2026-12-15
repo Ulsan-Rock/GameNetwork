@@ -108,9 +108,25 @@ namespace AnimalFighter
             string message = JsonUtilityWrapper.GetString(json, "Message");
             _mapKind = JsonUtilityWrapper.GetInt(json, "Map");
 
+            string room = JsonUtilityWrapper.GetString(json, "Room");
+            if (room != _roomCode) _hudKeys[0] = int.MinValue;
+            _roomCode = room;
+            _roomOpen = JsonUtilityWrapper.GetInt(json, "Open") == 1;
+            _roomHost = JsonUtilityWrapper.GetInt(json, "Host");
+
+            for (int c = 0; c < _takenBy.Length; c++) _takenBy[c] = null;
             foreach (var f in rows)
-                if (int.TryParse(f[0], out int id) && id == _myPlayerId)
-                    _ready = f[3] == "1";
+            {
+                if (!int.TryParse(f[0], out int id) || !int.TryParse(f[2], out int ch) || ch < 0 || ch >= _takenBy.Length) continue;
+                if (id != _myPlayerId) { _takenBy[ch] = f[1]; continue; }
+
+                _ready = f[3] == "1";
+                if (ch != _selectedChar && Time.unscaledTime - _selectSentAt > 0.5f)
+                {
+                    _selectedChar = ch;
+                    if (!_inMatch) _me.Character = ch;
+                }
+            }
 
             if (_phase != ClientPhase.Playing || !_inMatch)
             {

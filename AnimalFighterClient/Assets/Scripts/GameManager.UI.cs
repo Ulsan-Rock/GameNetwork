@@ -72,7 +72,10 @@ namespace AnimalFighter
             public Image Portrait;
             public Text  Name, State;
         }
-        private const int LOBBY_ROWS = 6;
+        private const int LOBBY_ROWS = 4;
+        private InputField _roomInput, _loginRoomInput;
+        private Button _openButton;
+        private Text _openLabel, _roomHint;
         private readonly LobbyRow[] _lobbyRows = new LobbyRow[LOBBY_ROWS];
 
         private GameObject _resultPanel;
@@ -269,7 +272,7 @@ namespace AnimalFighter
 
         private void BuildLoginPanel(Transform root)
         {
-            Image p = Pnl(root, "LoginPanel", new Color(0.04f, 0.05f, 0.11f, 0.95f), CC, CC, new Vector2(0, -10), new Vector2(560, 430));
+            Image p = Pnl(root, "LoginPanel", new Color(0.04f, 0.05f, 0.11f, 0.95f), CC, CC, new Vector2(0, -10), new Vector2(560, 486));
             p.raycastTarget = true;
             _loginPanel = p.gameObject;
             Transform t = p.transform;
@@ -282,20 +285,29 @@ namespace AnimalFighter
             for (int i = 0; i < 4; i++)
                 Portrait(t, $"Face{i}", i, TC, TC, new Vector2(-126 + i * 84, -122), 64);
 
-            Txt(t, "NickLabel", "닉네임", 14, Gray, TC, TC, new Vector2(0, -204), new Vector2(360, 20), TextAnchor.MiddleCenter);
+            Txt(t, "NickLabel", "닉네임", 14, Gray, TC, TC, new Vector2(0, -200), new Vector2(360, 20), TextAnchor.MiddleCenter);
             _nickInput = UIBuilder.CreateInputField(t, "Nick", "닉네임 (최대 20자)", 20, TC, TC, TC,
-                new Vector2(0, -228), new Vector2(360, 42));
+                new Vector2(0, -222), new Vector2(360, 42));
             _nickInput.characterLimit = 20;
             _nickInput.onEndEdit.AddListener(_ =>
             {
                 if (Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter)) SubmitLogin();
             });
 
+            Txt(t, "RoomLabel", "친구 방 코드 (선택 · 비우면 빠른 매칭)", 14, Gray, TC, TC, new Vector2(0, -272), new Vector2(360, 20), TextAnchor.MiddleCenter);
+            _loginRoomInput = UIBuilder.CreateInputField(t, "Room", "예 : K7QX", 18, TC, TC, TC,
+                new Vector2(0, -294), new Vector2(200, 40));
+            _loginRoomInput.characterLimit = 8;
+            _loginRoomInput.onEndEdit.AddListener(_ =>
+            {
+                if (Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter)) SubmitLogin();
+            });
+
             Button enter = UIBuilder.CreateButton(t, "Enter", "입장", 20, ReadyGreen, TC, TC, TC,
-                new Vector2(0, -286), new Vector2(200, 46), out _);
+                new Vector2(0, -348), new Vector2(200, 46), out _);
             enter.onClick.AddListener(SubmitLogin);
 
-            _loginMsg = Txt(t, "Msg", "", 14, new Color(1f, 0.85f, 0.5f), TC, TC, new Vector2(0, -344), new Vector2(520, 44),
+            _loginMsg = Txt(t, "Msg", "", 14, new Color(1f, 0.85f, 0.5f), TC, TC, new Vector2(0, -400), new Vector2(520, 44),
                 TextAnchor.MiddleCenter);
             _loginMsg.horizontalOverflow = HorizontalWrapMode.Wrap;
 
@@ -322,11 +334,14 @@ namespace AnimalFighter
             RefreshCardStats();
 
             Image players = Pnl(t, "Players", DarkColor, TL, TL, new Vector2(24, -396), new Vector2(612, 196));
-            _lobbyHeader = Txt(players.transform, "Header", "대기실", 15, Color.white, TL, TL, new Vector2(12, -8), new Vector2(588, 22),
+            _lobbyHeader = Txt(players.transform, "Header", "대기실", 15, Color.white, TL, TL, new Vector2(12, -8), new Vector2(450, 22),
                 TextAnchor.MiddleLeft, FontStyle.Bold);
+            _openButton = UIBuilder.CreateButton(players.transform, "Open", "공개로 바꾸기", 13, new Color(0.3f, 0.36f, 0.52f), TR, TR, TR,
+                new Vector2(-8, -6), new Vector2(132, 26), out _openLabel);
+            _openButton.onClick.AddListener(() => SendRoom(4));
             for (int i = 0; i < LOBBY_ROWS; i++)
             {
-                float x = 8 + (i / 3) * 304, y = -40 - (i % 3) * 50;
+                float x = 8 + (i % 2) * 304, y = -38 - (i / 2) * 48;
                 var r = new LobbyRow();
                 Image row = Pnl(players.transform, $"Row{i}", new Color(1, 1, 1, 0.04f), TL, TL, new Vector2(x, y), new Vector2(296, 44));
                 r.Root = row.gameObject;
@@ -337,6 +352,26 @@ namespace AnimalFighter
                 r.Root.SetActive(false);
                 _lobbyRows[i] = r;
             }
+
+            Button quick = UIBuilder.CreateButton(players.transform, "Quick", "빠른 매칭", 15, new Color(0.24f, 0.45f, 0.75f), TL, TL, TL,
+                new Vector2(8, -142), new Vector2(118, 42), out _);
+            quick.onClick.AddListener(() => SendRoom(1));
+            Button create = UIBuilder.CreateButton(players.transform, "Create", "방 만들기", 15, new Color(0.45f, 0.34f, 0.7f), TL, TL, TL,
+                new Vector2(134, -142), new Vector2(118, 42), out _);
+            create.onClick.AddListener(() => SendRoom(2));
+            _roomInput = UIBuilder.CreateInputField(players.transform, "Code", "방 코드", 16, TL, TL, TL,
+                new Vector2(268, -142), new Vector2(120, 42));
+            _roomInput.characterLimit = 8;
+            if (_roomInput.image != null) _roomInput.image.color = new Color(0.17f, 0.2f, 0.3f);
+            _roomInput.onEndEdit.AddListener(_ =>
+            {
+                if (Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter)) JoinRoomByCode();
+            });
+            Button join = UIBuilder.CreateButton(players.transform, "Join", "참가", 15, new Color(0.3f, 0.36f, 0.52f), TL, TL, TL,
+                new Vector2(394, -142), new Vector2(70, 42), out _);
+            join.onClick.AddListener(JoinRoomByCode);
+            _roomHint = Txt(players.transform, "RoomHint", "", 12, Gray, TL, TL, new Vector2(472, -142), new Vector2(134, 42));
+            _roomHint.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             Image ready = Pnl(t, "ReadyBox", DarkColor, TR, TR, new Vector2(-24, -396), new Vector2(396, 196));
             _lobbyStatus = Txt(ready.transform, "Status", "대기실 정보를 받는 중...", 16, new Color(0.8f, 0.88f, 1f), TC, TC,
@@ -478,6 +513,7 @@ namespace AnimalFighter
             _lobbyPanel.SetActive(false);
             _resultPanel.SetActive(false);
             _nickInput.text = _nickname;
+            _loginRoomInput.text = _loginRoom;
             SetLoginMessage(message);
             _nickInput.Select();
             _nickInput.ActivateInputField();
@@ -491,7 +527,9 @@ namespace AnimalFighter
             string nick = (_nickInput.text ?? "").Trim();
             if (nick.Length == 0) { SetLoginMessage("닉네임을 적어 주세요"); return; }
             _nickname = nick;
+            _loginRoom = (_loginRoomInput.text ?? "").Trim().ToUpperInvariant();
             _nickInput.DeactivateInputField();
+            _loginRoomInput.DeactivateInputField();
             ConnectToServer();
         }
 
@@ -542,19 +580,16 @@ namespace AnimalFighter
                 else r.Root.SetActive(false);
             }
 
-            _lobbyHeader.text = $"대기실  {rows.Count}명 · 준비 {readyCount}명" +
-                                (rows.Count > GameConfig.MAX_PLAYERS ? $"  <color=#8a93a8>(한 판 {GameConfig.MAX_PLAYERS}명 · 준비한 사람 먼저)</color>" : "");
+            bool host = _roomHost == _myPlayerId;
+            _lobbyHeader.text = $"방 <color=#ffe58a>{_roomCode}</color>  <color=#8a93a8>{(_roomOpen ? "공개" : "비공개")}</color>  ·  " +
+                                $"{rows.Count}/{GameConfig.MAX_PLAYERS}명 · 준비 {readyCount}명" + (host ? "  <color=#8a93a8>· 방장</color>" : "");
+            _openButton.gameObject.SetActive(host);
+            _openLabel.text = _roomOpen ? "비공개로 바꾸기" : "공개로 바꾸기";
+            _roomHint.text = _roomOpen ? "빈자리는 빠른 매칭으로 채워져요" : $"친구에게 코드 {_roomCode} 를 알려 주세요";
 
             for (int c = 0; c < 4; c++)
-            {
-                var names = new List<string>();
-                foreach (var f in rows)
-                {
-                    if (int.TryParse(f[0], out int id) && id == _myPlayerId) continue;
-                    if (int.TryParse(f[2], out int ch) && ch == c) names.Add(Escape(f[1]));
-                }
-                _pickCards[c].PickedBy.text = names.Count == 0 ? "" : names.Count == 1 ? names[0] : $"{names[0]} 외 {names.Count - 1}";
-            }
+                _pickCards[c].PickedBy.text = string.IsNullOrEmpty(_takenBy[c]) ? "" : Escape(_takenBy[c]);
+            RefreshCharacterCards();
 
             if (countdown > 0)
                 _lobbyStatus.text = $"<size=30><b>{countdown}</b></size>\n곧 시작합니다!";
@@ -587,10 +622,11 @@ namespace AnimalFighter
             {
                 PickCard c = _pickCards[i];
                 if (c == null) continue;
-                bool on = i == _selectedChar;
-                c.Frame.color = on ? Gold : new Color(0.2f, 0.23f, 0.34f);
-                c.Inner.color = on ? new Color(0.2f, 0.18f, 0.1f) : new Color(0.1f, 0.12f, 0.2f);
-                c.Name.color  = on ? Gold : Color.white;
+                bool on    = i == _selectedChar;
+                bool taken = !on && !string.IsNullOrEmpty(_takenBy[i]);
+                c.Frame.color = on ? Gold : taken ? new Color(0.13f, 0.14f, 0.2f) : new Color(0.2f, 0.23f, 0.34f);
+                c.Inner.color = on ? new Color(0.2f, 0.18f, 0.1f) : taken ? new Color(0.06f, 0.07f, 0.11f) : new Color(0.1f, 0.12f, 0.2f);
+                c.Name.color  = on ? Gold : taken ? Gray : Color.white;
             }
         }
 
@@ -717,7 +753,24 @@ namespace AnimalFighter
         }
 
         private bool IsTyping()
-            => (_chatInput != null && _chatInput.isFocused) || (_nickInput != null && _nickInput.isFocused && _phase == ClientPhase.Login);
+            => (_chatInput != null && _chatInput.isFocused)
+            || (_roomInput != null && _roomInput.isFocused)
+            || (_phase == ClientPhase.Login && ((_nickInput != null && _nickInput.isFocused) || (_loginRoomInput != null && _loginRoomInput.isFocused)));
+
+        private void SendRoom(int action, string code = "")
+        {
+            if (_network == null || !_network.IsConnected || _phase == ClientPhase.Login) return;
+            _ = _network.SendAsync(new RoomMessage { Action = action, Code = code });
+        }
+
+        private void JoinRoomByCode()
+        {
+            string code = (_roomInput.text ?? "").Trim().ToUpperInvariant();
+            _roomInput.text = "";
+            _roomInput.DeactivateInputField();
+            if (code.Length == 0) { AddChat("참가할 방 코드를 적어 주세요."); return; }
+            SendRoom(3, code);
+        }
 
         private void OpenChat()
         {
@@ -820,7 +873,7 @@ namespace AnimalFighter
                     ClientPhase.Playing => $"애니멀 파이터 · {_roundNo}판 · {mapName}{(_inMatch ? "" : " (관전)")}",
                     ClientPhase.Result  => $"애니멀 파이터 · {_roundNo}판 결과",
                     ClientPhase.Login   => "애니멀 파이터",
-                    _                   => "애니멀 파이터 · 대기실",
+                    _                   => string.IsNullOrEmpty(_roomCode) ? "애니멀 파이터 · 대기실" : $"애니멀 파이터 · 대기실 · 방 {_roomCode}",
                 };
             }
 

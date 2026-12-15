@@ -27,6 +27,12 @@ namespace AnimalFighter
         private float  _helloTimer;
 
         private int  _selectedChar;
+        private float _selectSentAt = -10f;
+        private string _loginRoom = "";
+        private string _roomCode = "";
+        private bool   _roomOpen;
+        private int    _roomHost;
+        private readonly string[] _takenBy = new string[4];
         private bool _ready;
 
         private int   _roundNo;
@@ -84,6 +90,7 @@ namespace AnimalFighter
                 if (args[i] == "-nick" && !string.IsNullOrWhiteSpace(args[i + 1])) _nickname = args[i + 1];
                 if (args[i] == "-ip"   && !string.IsNullOrWhiteSpace(args[i + 1])) GameConfig.ServerIp = args[i + 1];
                 if (args[i] == "-char" && int.TryParse(args[i + 1], out int c) && c >= 0 && c <= 3) _selectedChar = c;
+                if (args[i] == "-room" && !string.IsNullOrWhiteSpace(args[i + 1])) _loginRoom = args[i + 1].Trim().ToUpperInvariant();
             }
         }
 
@@ -112,12 +119,14 @@ namespace AnimalFighter
             _udp?.Stop();
             _udp        = null;
             _myPlayerId = 0;
+            _roomCode   = "";
+            for (int c = 0; c < _takenBy.Length; c++) _takenBy[c] = null;
             ClearWorld();
 
             SetLoginMessage($"{GameConfig.ServerIp}:{GameConfig.TCP_PORT} 에 접속하는 중...");
 
             _network = new NetworkClient();
-            bool ok = await _network.ConnectAsync(_nickname, _selectedChar);
+            bool ok = await _network.ConnectAsync(_nickname, _selectedChar, _loginRoom);
             _connecting = false;
 
             if (ok)
@@ -242,7 +251,13 @@ namespace AnimalFighter
         private void SelectCharacter(int c)
         {
             if (c == _selectedChar && _phase != ClientPhase.Login) { RefreshCharacterCards(); return; }
+            if (_phase != ClientPhase.Login && !string.IsNullOrEmpty(_takenBy[c]))
+            {
+                AddChat($"{GameConfig.CharNames[c]}은(는) 이미 {_takenBy[c]}님이 골랐습니다.");
+                return;
+            }
             _selectedChar = c;
+            _selectSentAt = Time.unscaledTime;
             RefreshCharacterCards();
             if (_phase == ClientPhase.Login) return;
 

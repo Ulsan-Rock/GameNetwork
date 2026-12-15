@@ -22,6 +22,7 @@
 8. [클라이언트 빌드 · 제출 파일 만들기](#8-클라이언트-빌드--제출-파일-만들기)
 9. [AI 사용](#9-ai-사용)
 10. [기획 단계 문서](#10-기획-단계-문서)
+    - [기획서(서버 명세서)와 비교](#기획서서버-명세서와-비교)
 
 ---
 
@@ -31,8 +32,13 @@
 
 **대기실 → 3초 카운트다운 → 전투 60초 → 결과 5초 → 대기실**
 
-- **로그인** : 닉네임만 적고 입장합니다.
-- **대기실 = 캐릭터 선택 화면** : 캐릭터 카드 4장(도트 초상화 · 체력/속도/공격 막대 · 스킬 설명) 중 하나를 클릭하거나 **← →** / **1~4** 로 고르고, **준비 버튼(F)** 을 누릅니다. 아래에는 대기실 참가자와 각자의 캐릭터 · 준비 상태, 다음 맵이 보이고 왼쪽 채팅은 그대로 쓸 수 있습니다. 2명 이상이 모두 준비하면 바로, 아니면 20초 뒤 자동으로 시작합니다. 판 도중에 들어온 사람은 관전하다가 다음 판에 참가합니다.
+- **로그인** : 닉네임을 적고 입장합니다. 친구 방 코드를 적으면 그 방으로, 비우면 **빠른 매칭**으로 들어갑니다.
+- **방 (최대 4명)** : 서버에는 방이 여러 개 있고 방마다 따로 판이 돌아갑니다.
+  - **빠른 매칭** — 빈자리가 있는 공개 방에 들어갑니다 (대기 중인 방 · 사람이 많은 방 먼저). 없으면 새 공개 방을 만듭니다.
+  - **방 만들기** — 4글자 코드(예 `K7QX`)가 있는 **비공개 방**을 만듭니다. 친구는 로그인 화면의 "친구 방 코드" 칸이나 대기실의 코드 칸 + **참가**로 들어옵니다.
+  - **빈자리 채우기** — 방장이 **공개로 바꾸기**를 누르면 빈자리를 빠른 매칭이 채웁니다. 방장이 나가면 다음 사람이 방장이 됩니다.
+  - 판을 하고 있는 참가자는 판이 끝난 뒤에 방을 옮길 수 있습니다. 사람이 없는 방은 닫힙니다.
+- **대기실 = 캐릭터 선택 화면** : 캐릭터 카드 4장(도트 초상화 · 체력/속도/공격 막대 · 스킬 설명) 중 하나를 클릭하거나 **← →** / **1~4** 로 고르고, **준비 버튼(F)** 을 누릅니다. **한 방 안에서는 같은 캐릭터를 둘이 고를 수 없습니다** — 남이 고른 카드는 어둡게 이름과 함께 보이고, 두 사람이 동시에 고르면 서버가 먼저 받은 쪽만 받아 줍니다. 아래에는 방 코드 · 참가자 · 준비 상태, 위에는 다음 맵이 보이고 왼쪽 채팅은 같은 방 사람끼리 씁니다. 2명 이상이 모두 준비하면 바로, 아니면 20초 뒤 자동으로 시작합니다. 판 도중에 들어온 사람은 관전하다가 다음 판에 참가합니다.
 - **전투** : 생존자가 1명 이하가 되거나 60초가 지나면 끝납니다.
 - **결과** : 이번 판 순위 · 받은 포인트 · 전체 랭킹 TOP 5 · 내 순위를 보여 줍니다.
 
@@ -163,7 +169,7 @@
 
 | | |
 |---|---|
-| ![로그인](docs/screens/1_login.png) 로그인 — 닉네임만 | ![캐릭터 선택](docs/screens/2_select.png) 대기실 = 캐릭터 선택 · 참가자 · 준비 |
+| ![로그인](docs/screens/1_login.png) 로그인 — 닉네임 · 친구 방 코드(선택) | ![캐릭터 선택](docs/screens/2_select.png) 대기실 = 캐릭터 선택 (남이 고른 카드는 어둡게) · 방 코드 · 빠른 매칭 / 방 만들기 / 코드로 참가 · 준비 |
 | ![전투](docs/screens/3_battle.png) 전투 — 왼쪽 내 정보 · 오른쪽 참가자 | ![자기장](docs/screens/4_zone.png) 자기장 — 붉은 곳이 줄어드는 바깥 |
 | ![총알 난사](docs/screens/5_barrage.png) 총알 난사 — 보라 구슬이 맵 총알 | ![땅 붕괴](docs/screens/6_crumble.png) 땅 붕괴 — 검은 칸이 무너진 곳 |
 | ![결과](docs/screens/7_result.png) 결과 — 순위 · 포인트 · 전체 랭킹 | |
@@ -177,6 +183,8 @@
 | Shift | 캐릭터 스킬 |
 | ← → / 1 ~ 4 / 카드 클릭 | 대기실에서 캐릭터 선택 (판 도중에는 1~4 로 다음 판 캐릭터) |
 | F / 준비 버튼 | 준비 / 준비 취소 |
+| 빠른 매칭 · 방 만들기 · 코드 + 참가 버튼 | 방 옮기기 (판을 하고 있는 참가자는 판이 끝난 뒤) |
+| 공개로 / 비공개로 바꾸기 (방장) | 빈자리를 빠른 매칭에 열기 · 닫기 |
 | Enter | 채팅 |
 | P | 클라이언트 예측 켜기/끄기 (6주차 시연) |
 | F5 | 연결 끊고 처음 화면으로 |
@@ -208,8 +216,10 @@
 4. **서버 실행** — `run_server.bat` (또는 `AnimalFighter.sln` 을 열고 `AnimalFighterServer` 시작)
    - 서버 창에 `[DB] 연결 성공` · `[Redis] 연결 성공` · `[Mongo] 연결 성공` 이 나오면 준비 끝
 5. **클라이언트 2개 접속** — `run_two_clients.bat` (960×540 창 두 개) 또는 `Run\Client\AnimalFighter.exe` 를 두 번 실행
-   - 닉네임을 적고 **Enter** → 두 창에서 **F**(준비) → 3초 뒤 1판 시작
-   - 혼자 확인할 때 : 클라이언트 1개 + `run_bots.bat 1` (봇 1마리)
+   - 닉네임을 적고 **Enter** → 두 창이 빠른 매칭으로 같은 방에 들어감 → 두 창에서 **F**(준비) → 3초 뒤 1판 시작
+   - **친구 방** : 한 창에서 **방 만들기** → 위에 보이는 코드(예 `K7QX`)를 다른 창에서 코드 칸에 적고 **참가** (또는 F5 로 로그인 화면에 가서 "친구 방 코드" 칸에 적고 입장)
+   - 혼자 확인할 때 : 클라이언트 1개 + `run_bots.bat 1` (봇 1마리) · 내 비공개 방에 봇 넣기 : `run_bots.bat 2 --room K7QX`
+   - 방 여러 개 : `run_bots.bat 8` → 4명씩 방 2개가 동시에 돌아감 (서버 창 `rooms`)
 
 ### DB 접속 설정
 
@@ -241,9 +251,10 @@ DB 가 하나도 안 켜져 있어도 서버는 뜨고 게임은 됩니다. 저�
 
 | 서버 창 명령 | 설명 |
 |---|---|
-| `who` | 접속자 · 캐릭터 · HP |
-| `start` | 준비를 기다리지 않고 바로 시작 (1명이어도) |
-| `map 1` / `map 2` / `map 3` | 다음 판 맵 (자기장 · 총알 난사 · 땅 붕괴) |
+| `who` | 접속자 · 방 · 캐릭터 · HP |
+| `rooms` | 방 목록 (코드 · 공개 여부 · 인원 · 진행 상태 · ★방장) |
+| `start` | 모든 방에서 준비를 기다리지 않고 바로 시작 (1명이어도) |
+| `map 1` / `map 2` / `map 3` | 모든 방의 다음 판 맵 (자기장 · 총알 난사 · 땅 붕괴) |
 | `rank` | 전체 랭킹 TOP 10 — Redis (없으면 MySQL) |
 | `rankdb` | 전체 랭킹 TOP 10 — MySQL |
 | `rebuild` | Redis 랭킹을 MySQL 로 다시 채우기 |
@@ -259,9 +270,9 @@ DB 가 하나도 안 켜져 있어도 서버는 뜨고 게임은 됩니다. 저�
 
 | No. | 배운 내용 | 애니멀 파이터에서 | 코드 위치 | 확인 방법 |
 |---|---|---|---|---|
-| 1 | **TCP 서버 · 길이 머리말 패킷 · async 다중 접속** (3 · 4주차) | 로그인 · 채팅 · 대기실 · 피격/탈락/아이템/맵 알림 · 판 결과 · 랭킹 | `PacketHelper.cs` (4바이트 길이 + JSON) · `GameServer.cs` (AcceptAsync 루프, `_ = session.RunAsync()`) · `ClientSession.cs` (사람별 수신 루프, 보내기 잠금) · 클라 `NetworkClient.cs` | 클라 2개로 채팅 · 킬 피드 |
+| 1 | **TCP 서버 · 길이 머리말 패킷 · async 다중 접속** (3 · 4주차) | 로그인 · 방(빠른 매칭 · 방 만들기 · 코드 참가) · 채팅 · 대기실 · 피격/탈락/아이템/맵 알림 · 판 결과 · 랭킹 | `PacketHelper.cs` (4바이트 길이 + JSON) · `GameServer.cs` (AcceptAsync 루프, `_ = session.RunAsync()`, keep-alive) · `ClientSession.cs` (사람별 수신 루프, 보내기 잠금) · `RoomManager.cs` (방 요청을 큐에 넣고 틱 쓰레드가 처리) · 클라 `NetworkClient.cs` | 클라 2개로 채팅 · 킬 피드 · 방 만들기 → 코드로 참가 |
 | 2 | **UDP 위치 동기화 · 보간 · 오래된 패킷 버리기** (5주차) | 이동 · 총알 · 아이템 위치를 초당 30번 | `UdpServer.cs` (받아서 큐에만) · `GameLoop.cs` `BroadcastAsync` (STATE · BULLETS · ITEMS + 틱 번호, 바뀐 것만 보내기) · 클라 `UdpNetworkClient.cs` (백그라운드 수신 · 틱이 가장 큰 것만 · 늦게 온 패킷 버림) · `GameManager.View.cs` `UpdateView` (보간) | 상대 캐릭터 · 총알이 부드럽게 움직임 · 서버 창 `UDP 보냄 / 아낌` · 내 정보 칸 `늦은 패킷 N` |
-| 3 | **서버 권위 · 틱 루프 · 치팅 방어 · 클라 예측** (6주차) | 이동 · 발사 · 피격 · 아이템 · 맵 기믹 · 순위를 전부 서버가 판정 | `GameLoop.cs` (고정 33ms 틱, 입력 검사 4종, 걸음 쿨타임, 입력 버퍼) · `GameLoop.Combat.cs` (발사 쿨타임 · 총알 · 피격 · 탈락) · `GameLoop.Map.cs` (기믹) · `Game/Cheat.cs` · 클라 `GameManager.cs` (`StepGrid` 예측 · `ReconcileLocal` 보정) | `run_cheat.bat --all` → 전부 "차단", 서버 창에 보라색 `[차단]` |
+| 3 | **서버 권위 · 틱 루프 · 치팅 방어 · 클라 예측** (6주차) | 이동 · 발사 · 피격 · 아이템 · 맵 기믹 · 순위를 전부 서버가 판정 | `RoomManager.cs` (고정 33ms 틱 하나로 모든 방, 입력 검사 4종) · `GameLoop.cs` (방 하나의 판 진행, 걸음 쿨타임, 입력 버퍼, 캐릭터 중복 선택 판정) · `GameLoop.Combat.cs` (발사 쿨타임 · 총알 · 피격 · 탈락) · `GameLoop.Map.cs` (기믹) · `Game/Cheat.cs` · 클라 `GameManager.cs` (`StepGrid` 예측 · `ReconcileLocal` 보정) | `run_cheat.bat --all` → 전부 "차단", 서버 창에 보라색 `[차단]` |
 | 4 | **MySQL 설계 · C# 연동 · 트랜잭션 · 저장 큐** (7 · 8주차) | 계정 · 캐릭터 스탯(원본) · 판 결과 · 누적 포인트 | `sql/schema.sql` (테이블 6개 · FK · CHECK · 인덱스 · 최소 권한 계정) · `Db/PlayerRepository.cs` (@파라미터 · 1062) · `Db/MatchRepository.cs` (트랜잭션 · ROLLBACK) · `Db/CharacterRepository.cs` · `Db/SaveQueue.cs` (Channel 저장 큐 · 재시도) | 판이 끝나면 서버 창 `[저장] N판 → matches.id ..` · Workbench 에서 `match_results` |
 | 5 | **Redis — 랭킹 (Sorted Set) · 캐시** (9주차) | 누적 포인트 랭킹 TOP 5 · 내 순위 (결과 화면 · 로그인 인사) | `Cache/RankingCache.cs` (ZADD · ZREVRANGE · ZREVRANK · MySQL 로 다시 채우기 → `RENAME`) · `Db/SaveQueue.cs` `UpdateRankingAsync` (명령을 한꺼번에 보내기) · `Cache/RedisCache.cs` (연결 하나를 공유 · 재연결) | 결과 화면 오른쪽 "전체 랭킹" · 서버 창 `rank` |
 | 6 | **MongoDB — 판 로그 · 문서 저장** (10주차) | 판 하나 = 문서 하나 (참가자 임베드 + 사건 배열), 다시 보기 | `Mongo/MatchLog.cs` (문서 모양 · BsonIgnoreIfNull) · `Mongo/MatchLogRepository.cs` (InsertOne · 배열 안 찾기 · 정렬/제한) · `Mongo/MongoStore.cs` (ping · 인덱스) · `Db/SaveQueue.cs` `SaveLogAsync` | 서버 창 `log 닉네임` · `replay 판번호` · Compass 에서 `animal_fighter.match_logs` · 로그인 인사 "지난 판 N위" |
@@ -280,7 +291,8 @@ AnimalFighter.sln
 │  ├─ PacketHelper.cs          길이 머리말 패킷
 │  ├─ Packets.cs               패킷 종류 · 모양
 │  ├─ UdpServer.cs             UDP 입력 받기 (큐에 넣기만)
-│  ├─ GameLoop.cs              틱 루프 · 판 진행 · 입력 검사 · 이동 · 아이템 · 알리기
+│  ├─ RoomManager.cs           틱 루프 하나로 모든 방 · 빠른 매칭 · 방 만들기 · 코드 참가 · 입력 검사
+│  ├─ GameLoop.cs              방 하나 = 판 진행 · 캐릭터 선택 · 이동 · 아이템 · 방 안에 알리기
 │  ├─ GameLoop.Combat.cs       발사 · 스킬 · 총알 · 피격 · 탈락
 │  ├─ GameLoop.Map.cs          자기장 · 총알 난사 · 땅 붕괴
 │  ├─ Game/GameRules.cs        모든 수치 · 캐릭터 기본값 · 아이템 · 맵
@@ -327,14 +339,15 @@ AnimalFighter.sln
 
 | Type | 방향 | 이름 | 내용 |
 |---|---|---|---|
-| 1 | C→S | LOGIN | 닉네임 · 캐릭터 |
+| 1 | C→S | LOGIN | 닉네임 · 캐릭터 · 방 코드(비우면 빠른 매칭) |
 | 2 | C→S | CHAT | 메시지 |
 | 3 | C→S | SELECT | 캐릭터 0~3 |
 | 4 | C→S | READY | 1 준비 · 0 취소 |
 | 11 | S→C | WELCOME | 접속 번호 · **UDP 토큰** · 캐릭터 스탯(MySQL `characters`) · 인사말(MySQL 통산 + Redis 순위 + MongoDB 지난 판) |
 | 12 | S→C | CHAT_ECHO | 채팅 · 서버 알림 |
 | 20 / 21 | S→C | PLAYER_IN / OUT | 입장 · 퇴장 · 로그인 거부 |
-| 22 | S→C | LOBBY | 대기실 명단(캐릭터 · 준비) · 카운트다운 · 자동 시작 · 다음 맵 |
+| 5 | C→S | ROOM | 1 빠른 매칭 · 2 방 만들기(비공개) · 3 코드로 참가 · 4 공개/비공개 바꾸기(방장만) |
+| 22 | S→C | LOBBY | 방 코드 · 공개 여부 · 방장 · 명단(캐릭터 · 준비) · 카운트다운 · 자동 시작 · 다음 맵 (같은 방 사람에게만) |
 | 30 | S→C | TAKEN | 아이템 획득 |
 | 31 | S→C | SCORE | 점수판 (HP · 킬 · 생존) |
 | 32 | S→C | HIT | 피격 (피해 · 남은 HP · 원인 · 막힘) |
@@ -372,11 +385,13 @@ AnimalFighter.sln
 
 | 치팅 시도 | 서버의 대응 | 코드 |
 |---|---|---|
-| 남의 번호로 입력 보내기 | UDP 주소가 로그인한 사람의 등록 주소와 같아야 함 | `GameLoop.IntakeInputs` 검사 2 |
-| 남의 UDP 주소 자리 가로채기 | WELCOME(TCP)으로만 받은 **UDP 토큰**이 맞아야 HELLO 등록 | `GameLoop.IntakeInputs` HELLO |
+| 남의 번호로 입력 보내기 | UDP 주소가 로그인한 사람의 등록 주소와 같아야 함 | `RoomManager.IntakeInputs` 검사 2 |
+| 남의 UDP 주소 자리 가로채기 | WELCOME(TCP)으로만 받은 **UDP 토큰**이 맞아야 HELLO 등록 | `RoomManager.IntakeInputs` HELLO |
 | 순간이동 (dx=8) | 방향 값은 −1~1 만 | 검사 4 |
 | 이동 연타 (속도핵) | 캐릭터별 걸음 쿨타임 + 입력 버퍼 최대 5개 | `StepPlayers` · `EnqueueMove` |
-| 연사 | 발사 쿨타임을 서버가 셈 · 일찍 온 FIRE 는 버림 | `IntakeInputs` FIRE · `ProcessActions` |
+| 연사 | 발사 쿨타임을 서버가 셈 · 일찍 온 FIRE 는 버림 | `GameLoop.TakeFire` · `ProcessActions` |
+| 남이 고른 캐릭터 가로채기 · 동시 선택 | 선택은 틱 쓰레드가 차례로 처리, 이미 고른 사람이 있으면 거절 | `GameLoop.TrySelect` |
+| 남의 방에 마음대로 들어가기 | 비공개 방은 코드로만 · 가득 찬 방은 거절 · 공개 전환은 방장만 | `RoomManager.ProcessRequests` · `GameLoop.ToggleOpen` |
 | 오래된 · 중복 패킷 | 시퀀스 번호 검사 | 검사 3 |
 | HP · 피해 · 순위 조작 | 보낼 패킷이 없음. 피해 계산 · 순위는 서버만 | `GameLoop.Combat.cs` · `EndRound` |
 | 아이템 자가 신고 | 서버가 같은 칸일 때만 획득 처리 | `CheckPickups` |
@@ -450,6 +465,16 @@ Unity 플레이어에서 클라이언트를 실제로 돌려(아래 8장) 화면
 | 정상 종료도 서버 창에 `[에러]` 로 찍힘 | 상대가 연결을 끊은 것(Reset)도 오류로 출력 | 정상 퇴장으로 처리 | — |
 | 치트 시험이 결과 화면 중에 시작되면 "뚫림" 으로 잘못 나옴 | 결과 화면 동안은 새로 들어온 사람이 상태에 안 보임 | 두 캐릭터가 보일 때까지 기다린 뒤 시험 | 6주차 |
 
+### 3차 — 기획서 대비 빠진 기능 추가 (10장 표)
+
+| 문제 / 개선 | 원인 | 고친 방법 | 관련 수업 |
+|---|---|---|---|
+| **친구 초대 · 빠른 매칭이 없음** (기획서 1 · 2번) | 서버에 대기실이 하나뿐 | 방 여러 개(최대 4명) · 빠른 매칭 · 비공개 방 + 4글자 코드 · 방장 공개 전환. 틱 쓰레드 하나가 모든 방을 차례로 돌림 (방마다 쓰레드를 만들지 않음) | 4주차 · 6주차 |
+| **같은 캐릭터 동시 선택 처리가 없음** (기획서 3번) | 누구나 아무 캐릭터나 고름 | 한 방에 같은 캐릭터 한 명. SELECT 를 큐에 넣고 틱 쓰레드가 차례로 판정 → 동시에 골라도 먼저 온 사람만 | 3주차 (큐) · 6주차 |
+| 채팅 · 알림이 서버 전체로 감 | 브로드캐스트 대상이 접속자 전부 | 같은 방 사람에게만 (방 명단은 바뀔 때마다 새 배열로 바꿔 끼워 다른 쓰레드에서 읽어도 안전) | 3주차 |
+| 랜선이 빠진 클라이언트가 계속 남음 | TCP 는 상대가 말없이 사라지면 모름 | TCP keep-alive (10초 조용하면 2초 간격 3번 확인) | 3주차 |
+| 이상한 패킷 하나에 접속이 끊김 | `dynamic` 으로 Type 을 읽다 형식이 틀리면 예외 | `JObject` 로 읽고 틀리면 그 패킷만 무시 | 3주차 |
+
 ---
 
 ## 7. 데이터베이스
@@ -476,7 +501,7 @@ Unity 플레이어에서 클라이언트를 실제로 돌려(아래 8장) 화면
 **판 저장 = 트랜잭션 하나** : `INSERT matches` → 사람마다 `INSERT match_results` + `UPDATE players` (누적) → `COMMIT`. 하나라도 실패하면 `ROLLBACK` 하고 저장 큐가 2초 뒤 재시도합니다.
 게임 루프는 저장을 기다리지 않고 큐에 넣기만 합니다 (틱 33ms 를 지키려고).
 
-7주차 ERD 에서 바뀐 점 : `match_players` 와 `match_results` 를 하나로 합쳤고(참가 = 결과 한 줄), `item_pickups` 는 MongoDB 판 로그로 옮겼고, `rooms` · `room_members` 는 대기실을 서버 메모리에서 관리해서 쓰지 않습니다.
+7주차 ERD 에서 바뀐 점 : `match_players` 와 `match_results` 를 하나로 합쳤고(참가 = 결과 한 줄), `item_pickups` 는 MongoDB 판 로그로 옮겼고, `rooms` · `room_members` 는 방을 서버 메모리(`RoomManager`)에서 관리해서 쓰지 않습니다 (ERD 3 설명의 "실시간 방 상태 동기화는 메모리" 쪽). 대신 판이 어느 방에서 열렸는지는 MongoDB 판 로그의 `room` 에 남습니다.
 
 ### Redis 키
 
@@ -491,7 +516,7 @@ Unity 플레이어에서 클라이언트를 실제로 돌려(아래 8장) 화면
 ### MongoDB 판 로그 문서
 
 ```js
-{ _id: ObjectId("…"), match_id: 7, round_no: 3, map: 0, map_name: "자기장",
+{ _id: ObjectId("…"), match_id: 7, room: "K7QX", round_no: 3, map: 0, map_name: "자기장",
   started_at: ISODate("…"), ended_at: ISODate("…"),
   players: [ { db_id: 1, nickname: "곰돌이", character: "BEAR", ranking: 1, kills: 2, damage: 85, hp: 40, points: 14, survived: true }, … ],
   events:  [ { t: 3.2,  type: "hit",    who: "곰돌이", target: "토순이", damage: 20, hp: 60, cause: "bullet" },
@@ -514,7 +539,7 @@ Unity 플레이어에서 클라이언트를 실제로 돌려(아래 8장) 화면
 2. `Assets/Scenes/Main.unity` 를 열고 ▶ 로 바로 시험할 수 있습니다 (서버를 먼저 켜기)
 3. **File → Build Profiles → Windows** → **Build** → 폴더 `AnimalFighterClient/Build` → 이름 `AnimalFighter.exe`
 
-클라이언트 실행 인자 : `-nick 이름` (닉네임 미리 채우기) · `-char 0~3` (캐릭터) · `-ip 주소` (다른 PC 의 서버) · `-auto` (로그인 화면 건너뛰기) · `-screen-width 960 -screen-height 540` (창 크기)
+클라이언트 실행 인자 : `-nick 이름` (닉네임 미리 채우기) · `-char 0~3` (캐릭터) · `-ip 주소` (다른 PC 의 서버) · `-room 코드` (친구 방) · `-auto` (로그인 화면 건너뛰기) · `-screen-width 960 -screen-height 540` (창 크기)
 
 ### Unity 에디터 없이 만든 실행 파일 (`tools/clientbuild`)
 
@@ -549,6 +574,42 @@ AI 를 사용했습니다. 사용한 프롬프트는 제출 압축 파일에 `pr
 ## 10. 기획 단계 문서
 
 학기 중(9~11월)에 팀에서 만든 기획 자료입니다. 기말 프로젝트에서 실제로 구현한 내용은 위 1~7장이 기준입니다.
+
+### 기획서(서버 명세서)와 비교
+
+아래 서버 명세서 9가지와 맵 3종을 하나씩 대조했습니다.
+
+| 명세 | 구현 | 코드 |
+|---|---|---|
+| **1. 게임을 켰다** — 로그인/인증 | 닉네임 로그인(MySQL 계정 · 중복 접속 거부) + UDP 는 로그인 때 받은 토큰으로만 등록 | `ClientSession.HandleLoginAsync` · `RoomManager.IntakeInputs` HELLO |
+| 4인 매칭 대기열 등록 | **빠른 매칭** : 빈자리 있는 공개 방(대기 중 · 사람 많은 방 먼저)에 넣고, 없으면 새 방 | `RoomManager.FindOpenRoom` |
+| 참가자 목록 · 준비 상태 동기화 | LOBBY 패킷 (같은 방에만) | `GameLoop.BroadcastLobby` |
+| **2. 친구랑 같이** — 초대 코드 → 같은 방 | **방 만들기** → 4글자 코드 · 로그인 화면이나 대기실에서 코드로 참가 | `RoomManager.CreateRoom` · `Join` |
+| 빈자리는 랜덤 매칭으로 자동 충원 | 방장이 **공개로 바꾸기** → 빠른 매칭이 빈자리를 채움 | `GameLoop.ToggleOpen` |
+| 파티원 준비 상태 실시간 동기화 | 준비 · 캐릭터를 바꾸면 그 방에 LOBBY 를 다시 보냄 | `GameLoop.MarkLobbyDirty` |
+| **3. 캐릭터를 골랐다** — 선택 정보 저장 | 서버가 사람별 선택 캐릭터를 갖고 있고, 판 결과에 캐릭터를 저장 (`match_results.character_id`) | `ClientSession.SelectedCharacter` · `MatchRepository` |
+| 중복 선택 가능 여부 · 동시 선택 충돌 | **한 방에 같은 캐릭터 한 명** (4명 · 4종). 선택은 틱 쓰레드가 차례로 처리해서 동시에 골라도 먼저 받은 사람만 | `GameLoop.TrySelect` · `FreeCharacter` |
+| 전원 선택 완료 확인 후 시작 | 2명 이상이 모두 준비하면 3초 카운트다운 (안 하면 20초 뒤 자동) | `GameLoop.UpdatePhase` |
+| **4. 캐릭터를 움직였다** — 서버 검증 후 위치 확정 | 입력 검사 4종 + 걸음 쿨타임 + 입력 버퍼 | `RoomManager.IntakeInputs` · `GameLoop.StepPlayers` |
+| 대각 이동 속도 정규화 | 대각선은 걸음 틱 1.5배 | `GameRules.StepTicks` |
+| 전원 위치를 매 틱 브로드캐스트 | UDP STATE 초당 30번 (틱 번호 · 확인한 입력 번호) | `GameLoop.BroadcastAsync` |
+| **5. 아이템을 먹었다** — 서버가 판정 | 같은 칸에 서면 서버가 획득 처리 (클라이언트는 신고하지 않음) | `GameLoop.CheckPickups` |
+| 효과 적용 · 버프 갱신 | 회복 · 신발 · 고추 · 방패 4종 | `GameLoop.ApplyItem` |
+| 제거 · 랜덤 위치 리스폰 | 3초마다 빈 칸에 생성, 최대 4개 | `GameLoop.SpawnItem` |
+| **6. 총알을 발사했다** — 쿨다운 검증 | 발사 쿨타임을 서버가 셈, 일찍 온 FIRE 는 버림 | `GameLoop.TakeFire` |
+| 투사체 생성 · 이동을 서버가 계산 | 2틱에 1칸, 사거리 10칸 | `GameLoop.Combat.cs` `MoveBullets` |
+| 총알 정보 전원에게 | UDP BULLETS (바뀔 때 + 0.5초마다) | `GameLoop.BroadcastAsync` |
+| **7. 총알에 맞았다** — 서버 판정 · 데미지 · 사망 · 탈락 순번 | 피격 · 피해(감소 · 고추 · 방패 · 무적) · 탈락 순번 | `GameLoop.Combat.cs` `Hit` · `Eliminate` |
+| **8. 60초가 지났다** — 서버 시각 기준 타이머 | 서버 틱으로 셈, 클라이언트 시간은 표시용 | `GameLoop.CheckRoundEnd` |
+| 시간 종료 시 잔여 HP 로 순위 | 생존자 > 탈락자, 생존자끼리 HP → 킬 → 준 피해 | `GameLoop.EndRound` |
+| **9. 게임이 끝났다** — 결과 동시 전송 | ROUND_END 를 방 사람 모두에게 | `GameLoop.EndRound` |
+| 전적 · 보상 갱신 | MySQL 트랜잭션 저장(누적 포인트) → Redis 랭킹 → MongoDB 판 로그 | `SaveQueue` |
+| 매치 정리 · 재매칭 대기열 복귀 | 결과 5초 뒤 같은 방 대기실로 · 빈 방은 닫음 · 언제든 빠른 매칭으로 다른 방 | `GameLoop.UpdatePhase` · `RoomManager.RemoveEmptyRooms` |
+| **맵 3종** | 자기장 · 총알 난사 · 땅 붕괴 (방마다 판이 끝날 때마다 돌아감) | `GameLoop.Map.cs` |
+| 아이템 4종 (미정 → 확정) | 회복 · 신발 · 고추 · 방패 | `GameRules` · `item_types` |
+| 종료 · 예외 처리 | 판 중 접속 끊김 = 탈락 처리 · 같은 계정 중복 접속 거부 · 응답 없는 연결은 TCP keep-alive 로 약 16초 안에 정리 · 깨진 패킷은 무시 | `HandleLeavers` · `TryClaimAccount` · `GameServer.EnableKeepAlive` |
+
+**기획과 다르게 정한 것** : `match_players` / `match_results` 를 한 표로 합쳤고(7장), 아이템 획득 기록(`item_pickups`)은 MongoDB 판 로그로, 방(`rooms` · `room_members`)은 서버 메모리로 옮겼습니다.
 
 <img width="2000" height="1600" alt="image" src="https://github.com/user-attachments/assets/03c74520-a236-46e2-b5ef-e8054faf7d63" />
 

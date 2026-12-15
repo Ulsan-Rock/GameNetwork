@@ -20,6 +20,7 @@ namespace BotClient
         public static int RoundsToPlay = 0;
         public static bool Passive;
         public static int[]? Chars;
+        public static string RoomCode = "";
         public static int RoundsSeen;
         private static readonly object _printLock = new object();
 
@@ -35,12 +36,14 @@ namespace BotClient
                 else if (args[i] == "--rounds" && i + 1 < args.Length && int.TryParse(args[i + 1], out int r)) { RoundsToPlay = r; i++; }
                 else if (args[i] == "--ip" && i + 1 < args.Length) ServerIp = args[++i];
                 else if (args[i] == "--passive") Passive = true;
+                else if (args[i] == "--room" && i + 1 < args.Length) RoomCode = args[++i].Trim().ToUpperInvariant();
                 else if (args[i] == "--chars" && i + 1 < args.Length)
                     Chars = Array.ConvertAll(args[++i].Split(','), x => Math.Clamp(int.Parse(x), 0, 3));
-                else if (int.TryParse(args[i], out int n) && n >= 1 && n <= 4) count = n;
+                else if (int.TryParse(args[i], out int n) && n >= 1 && n <= 12) count = n;
             }
 
-            Print(ConsoleColor.Cyan, $"[봇] {count}마리 접속 — 서버 {ServerIp}:{TCP_PORT} (종료 : Ctrl+C)");
+            Print(ConsoleColor.Cyan, $"[봇] {count}마리 접속 — 서버 {ServerIp}:{TCP_PORT}" +
+                                     (RoomCode.Length > 0 ? $" · 방 {RoomCode}" : " · 빠른 매칭") + " (종료 : Ctrl+C)");
 
             var rng = new Random();
             var bots = new List<Bot>();
@@ -80,7 +83,8 @@ namespace BotClient
         private static readonly int[] SkillMs   = { 5000, 7000, 6000, 10000 };
 
         private readonly string _nickname;
-        private readonly int _character;
+        private int _character;
+        private string _roomCode = "";
         private readonly int _index;
         private readonly Random _rng;
 
@@ -122,7 +126,7 @@ namespace BotClient
                 try { _udp.IOControl((IOControlCode)(-1744830452), new byte[] { 0, 0, 0, 0 }, null); } catch { }
                 _server = new IPEndPoint(IPAddress.Parse(Program.ServerIp), Program.UDP_PORT);
 
-                await SendTcpAsync(new { Type = 1, Nickname = _nickname, Character = _character });
+                await SendTcpAsync(new { Type = 1, Nickname = _nickname, Character = _character, Room = Program.RoomCode });
                 Log(ConsoleColor.Gray, $"접속 ({CharNames[_character]})");
                 return true;
             }
@@ -202,6 +206,18 @@ namespace BotClient
             }
         }
 
+        private void TakeMyCharacter(string? board, int column)
+        {
+            if (string.IsNullOrEmpty(board)) return;
+            foreach (string row in board.Split('|'))
+            {
+                string[] f = row.Split(',');
+                if (f.Length > column && int.TryParse(f[0], out int id) && id == _playerId &&
+                    int.TryParse(f[column], out int ch) && ch >= 0 && ch < CharNames.Length)
+                    _character = ch;
+            }
+        }
+
         private async Task HandleTcpAsync(JObject p)
         {
             int type = p.Value<int>("Type");
@@ -221,6 +237,13 @@ namespace BotClient
                     break;
 
                 case 22:
+                    TakeMyCharacter(p.Value<string>("Board"), 2);
+                    string room = p.Value<string>("Room") ?? "";
+                    if (room != _roomCode)
+                    {
+                        _roomCode = room;
+                        Log(ConsoleColor.DarkCyan, $"방 {room} ({(p.Value<int>("Open") == 1 ? "공개" : "비공개")}) · {CharNames[_character]}");
+                    }
                     if (_index == 0)
                     {
                         int cd = p.Value<int>("Countdown");
@@ -233,6 +256,7 @@ namespace BotClient
                     break;
 
                 case 40:
+                    TakeMyCharacter(p.Value<string>("Players"), 2);
                     _playing = true;
                     lock (_stateLock) _holes.Clear();
                     if (_index == 0)

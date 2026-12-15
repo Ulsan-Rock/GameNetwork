@@ -27,7 +27,7 @@ namespace AnimalFighter
 
         private readonly SemaphoreSlim _sendLock = new SemaphoreSlim(1, 1);
 
-        public async Task<bool> ConnectAsync(string nickname, int character)
+        public async Task<bool> ConnectAsync(string nickname, int character, string room = "")
         {
             try
             {
@@ -48,7 +48,7 @@ namespace AnimalFighter
 
                 _ = Task.Run(ReceiveLoopAsync);
 
-                await SendAsync(new LoginMessage { Nickname = nickname, Character = character }).ConfigureAwait(false);
+                await SendAsync(new LoginMessage { Nickname = nickname, Character = character, Room = room ?? "" }).ConfigureAwait(false);
 
                 return true;
             }
@@ -274,7 +274,8 @@ namespace AnimalFighter
         }
     }
 
-    public class LoginMessage  { public int Type { get; set; } = 1; public string Nickname { get; set; } = ""; public int Character { get; set; } }
+    public class LoginMessage  { public int Type { get; set; } = 1; public string Nickname { get; set; } = ""; public int Character { get; set; } public string Room { get; set; } = ""; }
+    public class RoomMessage   { public int Type { get; set; } = 5; public int Action { get; set; } public string Code { get; set; } = ""; }
     public class ChatMessage   { public int Type { get; set; } = 2; public string Message  { get; set; } = ""; }
     public class SelectMessage { public int Type { get; set; } = 3; public int Character { get; set; } }
     public class ReadyMessage  { public int Type { get; set; } = 4; public int Ready { get; set; } }

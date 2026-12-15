@@ -6,6 +6,7 @@ namespace AnimalFighterServer
         public const int CHAT   = 2;
         public const int SELECT = 3;
         public const int READY  = 4;
+        public const int ROOM   = 5;
 
         public const int WELCOME    = 11;
         public const int CHAT_ECHO  = 12;
@@ -23,6 +24,14 @@ namespace AnimalFighterServer
         public const int ROUND_START = 40;
         public const int ROUND_END   = 41;
         public const int RANKING     = 42;
+    }
+
+    public static class RoomAction
+    {
+        public const int QUICK  = 1;
+        public const int CREATE = 2;
+        public const int JOIN   = 3;
+        public const int OPEN   = 4;
     }
 
     public static class UdpPacket
@@ -52,6 +61,14 @@ namespace AnimalFighterServer
         public int    Type      { get; set; } = PacketType.LOGIN;
         public string Nickname  { get; set; } = "";
         public int    Character { get; set; }
+        public string Room      { get; set; } = "";
+    }
+
+    public class RoomPacket
+    {
+        public int    Type   { get; set; } = PacketType.ROOM;
+        public int    Action { get; set; }
+        public string Code   { get; set; } = "";
     }
 
     public class ChatPacket
@@ -107,6 +124,11 @@ namespace AnimalFighterServer
         public string MapName   { get; set; } = "";
         public int    Need      { get; set; }
         public string Message   { get; set; } = "";
+        public string Room      { get; set; } = "";
+        public int    Open      { get; set; }
+        public int    Host      { get; set; }
+        public int    Max       { get; set; }
+        public int    Rooms     { get; set; }
     }
 
     public class TakenPacket
