@@ -69,38 +69,49 @@ namespace AnimalFighterServer
 
         public static async Task<bool> CheckAsync()
         {
-            if (!LoadSettings())
-            {
-                IsAvailable = false;
-                return false;
-            }
-
             try
             {
                 await using MySqlConnection conn = await OpenAsync();
                 await using var cmd = new MySqlCommand("SELECT VERSION()", conn);
                 object? version = await cmd.ExecuteScalarAsync();
 
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine($"[DB] 연결 성공 — MySQL {version}");
-                Console.ResetColor();
+                lock (Console.Out)
+                {
+                    Console.ForegroundColor = ConsoleColor.Green;
+                    Console.WriteLine($"[DB] 연결 성공 — MySQL {version}");
+                    Console.ResetColor();
+                }
 
                 IsAvailable = true;
             }
             catch (MySqlException ex)
             {
-                Console.ForegroundColor = ConsoleColor.Yellow;
-                Console.WriteLine($"[DB] 연결 실패 ({ex.Number}) {ex.Message}");
-                Console.WriteLine(ex.Number switch
+                lock (Console.Out)
                 {
-                    1045 => "     → 아이디나 비밀번호가 틀렸습니다. sql/schema.sql 을 실행했는지, dbsettings.json 을 확인하세요.",
-                    1049 => "     → DB 가 없습니다. sql/schema.sql 을 먼저 실행하세요 (README 실행 순서 2번).",
-                    1042 => "     → MySQL 서버가 꺼져 있습니다. 서비스(MySQL80 · MySQL84)를 확인하세요.",
-                    _    => "     → 7주차 워크북의 에러 번호 표를 확인하세요.",
-                });
-                Console.WriteLine("     DB 없이 시작합니다. 게임은 되지만 결과는 저장되지 않습니다.");
-                Console.ResetColor();
+                    Console.ForegroundColor = ConsoleColor.Yellow;
+                    Console.WriteLine($"[DB] 연결 실패 ({ex.Number}) {ex.Message}");
+                    Console.WriteLine(ex.Number switch
+                    {
+                        1045 => "     → 아이디나 비밀번호가 틀렸습니다. sql/schema.sql 을 실행했는지, dbsettings.json 을 확인하세요.",
+                        1049 => "     → DB 가 없습니다. sql/schema.sql 을 먼저 실행하세요 (README 실행 순서 2번).",
+                        1042 => "     → MySQL 서버가 꺼져 있습니다. 서비스(MySQL80 · MySQL84)를 확인하세요.",
+                        _    => "     → 7주차 워크북의 에러 번호 표를 확인하세요.",
+                    });
+                    Console.WriteLine("     DB 없이 시작합니다. 게임은 되지만 결과는 저장되지 않습니다.");
+                    Console.ResetColor();
+                }
 
+                IsAvailable = false;
+            }
+            catch (Exception ex)
+            {
+                lock (Console.Out)
+                {
+                    Console.ForegroundColor = ConsoleColor.Yellow;
+                    Console.WriteLine($"[DB] 연결 실패 — {ex.GetType().Name} : {ex.Message}");
+                    Console.WriteLine("     DB 없이 시작합니다. 게임은 되지만 결과는 저장되지 않습니다.");
+                    Console.ResetColor();
+                }
                 IsAvailable = false;
             }
 

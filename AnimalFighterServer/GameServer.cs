@@ -36,12 +36,18 @@ namespace AnimalFighterServer
             PrintBanner();
             _uptime.Start();
 
-            await Db.CheckAsync();
+            Db.LoadSettings();
+
+            Task<bool> mysqlTask = Db.CheckAsync();
+            Task<bool> redisTask = RedisCache.ConnectAsync();
+            Task<bool> mongoTask = MongoStore.ConnectAsync();
+            await Task.WhenAll(mysqlTask, redisTask, mongoTask);
+
             _ = _saveQueue.RunAsync();
 
             await CharacterRepository.LoadAsync();
 
-            if (await RedisCache.ConnectAsync() && Db.IsAvailable)
+            if (redisTask.Result && Db.IsAvailable)
             {
                 try
                 {
@@ -56,7 +62,7 @@ namespace AnimalFighterServer
 
             RedisCache.Reconnected += () => _ = RankingCache.EnsureFilledAsync("재연결");
 
-            if (await MongoStore.ConnectAsync())
+            if (mongoTask.Result)
             {
                 try { Console.WriteLine($"[Mongo] 판 로그 {await MatchLogRepository.CountAsync()}개"); }
                 catch (Exception ex) { Console.WriteLine($"[Mongo] 판 로그 수를 읽지 못했습니다 : {ex.GetType().Name}"); }

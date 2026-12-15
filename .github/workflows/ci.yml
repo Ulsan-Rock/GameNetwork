@@ -112,7 +112,9 @@ jobs:
           $root = $env:PROF
           $srv = Start-Process -FilePath "$root\Run\Server\AnimalFighterServer.exe" -ArgumentList '--round', '15' `
                  -WorkingDirectory "$root\Run\Server" -RedirectStandardOutput C:\prof\server.log -RedirectStandardError C:\prof\server.err -PassThru
-          Start-Sleep -Seconds 6
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          while ($sw.Elapsed.TotalSeconds -lt 60 -and -not (Select-String -Path C:\prof\server.log -Pattern '접속을 기다립니다' -Quiet -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 300 }
+          "서버가 접속을 받기까지 : $([math]::Round($sw.Elapsed.TotalSeconds, 1))초 (DB 없음)"
           $bot = Start-Process -FilePath "$root\Run\BotClient\BotClient.exe" -ArgumentList '3', '--rounds', '1' `
                  -RedirectStandardOutput C:\prof\bot.log -RedirectStandardError C:\prof\bot.err -PassThru
           $bot | Wait-Process -Timeout 90 -ErrorAction SilentlyContinue

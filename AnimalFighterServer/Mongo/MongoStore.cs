@@ -21,9 +21,12 @@ namespace AnimalFighterServer
             string config = Db.MongoConfig;
             if (config.Length == 0)
             {
-                Console.ForegroundColor = ConsoleColor.Yellow;
-                Console.WriteLine("[Mongo] dbsettings.json 에 \"Mongo\" 항목이 없습니다. MongoDB 없이 시작합니다.");
-                Console.ResetColor();
+                lock (Console.Out)
+                {
+                    Console.ForegroundColor = ConsoleColor.Yellow;
+                    Console.WriteLine("[Mongo] dbsettings.json 에 \"Mongo\" 항목이 없습니다. MongoDB 없이 시작합니다.");
+                    Console.ResetColor();
+                }
                 return false;
             }
 
@@ -35,9 +38,12 @@ namespace AnimalFighterServer
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 await db.RunCommandAsync<BsonDocument>(new BsonDocument("ping", 1));
 
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine($"[Mongo] 연결 성공 — {DB_NAME} ({sw.ElapsedMilliseconds}ms)");
-                Console.ResetColor();
+                lock (Console.Out)
+                {
+                    Console.ForegroundColor = ConsoleColor.Green;
+                    Console.WriteLine($"[Mongo] 연결 성공 — {DB_NAME} ({sw.ElapsedMilliseconds}ms)");
+                    Console.ResetColor();
+                }
 
                 _db = db;
 
@@ -46,10 +52,13 @@ namespace AnimalFighterServer
             }
             catch (Exception ex)
             {
-                Console.ForegroundColor = ConsoleColor.Yellow;
-                Console.WriteLine($"[Mongo] 연결 실패 — {ex.GetType().Name}");
-                Console.WriteLine("        MongoDB 없이 시작합니다. 판 로그는 남지 않습니다. (Windows : 서비스 MongoDB 확인)");
-                Console.ResetColor();
+                lock (Console.Out)
+                {
+                    Console.ForegroundColor = ConsoleColor.Yellow;
+                    Console.WriteLine($"[Mongo] 연결 실패 — {ex.GetType().Name}");
+                    Console.WriteLine("        MongoDB 없이 시작합니다. 판 로그는 남지 않습니다. (Windows : 서비스 MongoDB 확인)");
+                    Console.ResetColor();
+                }
                 return false;
             }
         }
