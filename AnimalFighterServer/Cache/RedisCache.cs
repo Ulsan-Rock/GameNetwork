@@ -31,7 +31,7 @@ namespace AnimalFighterServer
             try
             {
                 var mux = await ConnectionMultiplexer.ConnectAsync(
-                    $"{config},connectTimeout=3000,abortConnect=false");
+                    $"{config},connectTimeout=2000,connectRetry=1,abortConnect=false");
 
                 if (!mux.IsConnected)
                 {
